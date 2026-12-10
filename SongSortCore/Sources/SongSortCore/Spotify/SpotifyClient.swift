@@ -52,8 +52,13 @@ public final class SpotifyClient: SpotifyAPI {
 
     public func myPlaylists(offset: Int, limit: Int) async throws -> Page<PlaylistSummary> {
         let data = try await perform(Endpoint(method: "GET", path: "me/playlists", query: Self.paging(offset, limit)))
-        let dto = try decode(PagingDTO<PlaylistDTO>.self, from: data)
-        return Page(items: dto.items.map { $0.makeSummary() }, offset: dto.offset ?? offset, total: dto.total)
+        let dto = try decode(PagingDTO<PlaylistDTO?>.self, from: data)
+        return Page(
+            items: dto.items.compactMap { $0?.makeSummary() },
+            rawCount: dto.items.count,
+            offset: dto.offset ?? offset,
+            total: dto.total
+        )
     }
 
     public func playlistItemURIs(playlistID: String, offset: Int, limit: Int) async throws -> Page<String> {
@@ -168,7 +173,8 @@ public final class SpotifyClient: SpotifyAPI {
                 rateLimitRetries += 1
                 try await pause(retryAfter)
             case 500...:
-                guard serverRetries < 1 else { throw SpotifyError.server(status: status) }
+                // A POST may have been applied despite the error, so only repeat requests that are safe to repeat.
+                guard serverRetries < 1, endpoint.method != "POST" else { throw SpotifyError.server(status: status) }
                 serverRetries += 1
                 try await pause(1)
             default:

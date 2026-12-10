@@ -17,6 +17,17 @@ public struct PersistedState: Codable, Sendable, Equatable {
 
     public init() {}
 
+    /// Every field is optional on disk, so a file written by an older version still loads.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        version = try values.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        user = try values.decodeIfPresent(SpotifyUser.self, forKey: .user)
+        ledgers = try values.decodeIfPresent([String: SortLedger].self, forKey: .ledgers) ?? [:]
+        outbox = try values.decodeIfPresent(Outbox.self, forKey: .outbox) ?? Outbox()
+        rejectedPlaylistIDs = try values.decodeIfPresent([String: String].self, forKey: .rejectedPlaylistIDs) ?? [:]
+        sourceNames = try values.decodeIfPresent([String: String].self, forKey: .sourceNames) ?? [:]
+    }
+
     public func ledger(for source: SortSource) -> SortLedger? {
         ledgers[source.key]
     }
@@ -46,7 +57,15 @@ public struct JSONFileStatePersistence: StatePersistence {
 
     public func load() -> PersistedState? {
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return try? JSONDecoder().decode(PersistedState.self, from: data)
+        do {
+            return try JSONDecoder().decode(PersistedState.self, from: data)
+        } catch {
+            // Keep the unreadable file: the next save would otherwise replace the progress in it.
+            let backup = fileURL.appendingPathExtension("unreadable")
+            try? FileManager.default.removeItem(at: backup)
+            try? FileManager.default.moveItem(at: fileURL, to: backup)
+            return nil
+        }
     }
 
     @concurrent

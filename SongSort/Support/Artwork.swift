@@ -35,6 +35,11 @@ final class ArtworkCache {
         return image
     }
 
+    func removeAll() {
+        cache.removeAllObjects()
+        URLCache.shared.removeAllCachedResponses()
+    }
+
     func prefetch(_ urls: [URL]) {
         for url in urls where cachedImage(for: url) == nil && inFlight[url] == nil {
             Task { _ = await load(url) }

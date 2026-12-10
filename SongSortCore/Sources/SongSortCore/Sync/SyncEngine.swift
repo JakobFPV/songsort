@@ -30,7 +30,9 @@ public final class SyncEngine {
     @ObservationIgnored private let api: SpotifyAPI
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var verifiedRejected: [String: String] = [:]
-    @ObservationIgnored private var playlistContents: [String: Set<String>] = [:]
+    @ObservationIgnored private var playlistContents: [String: (uris: Set<String>, loadedAt: Date)] = [:]
+    /// You can edit a playlist in Spotify at any time, so what we read from it goes stale quickly.
+    static let contentsLifetime: TimeInterval = 60
     @ObservationIgnored private var resumeAt: Date?
     @ObservationIgnored private var consecutiveFailures = 0
     @ObservationIgnored private var isRunning = false
@@ -115,7 +117,7 @@ public final class SyncEngine {
         poke()
     }
 
-    /// Forget per-session knowledge (after logout).
+    /// Forget what we read from Spotify (after logout, or when the user may have changed things there).
     public func resetCaches() {
         verifiedRejected = [:]
         playlistContents = [:]
@@ -244,8 +246,14 @@ public final class SyncEngine {
                 }
             }
             if !toAdd.isEmpty {
-                try await api.addToPlaylist(playlistID: playlistID, uris: toAdd)
-                playlistContents[playlistID, default: []].formUnion(toAdd)
+                do {
+                    try await api.addToPlaylist(playlistID: playlistID, uris: toAdd)
+                } catch {
+                    // It may have gone through anyway: read the playlist again before retrying.
+                    playlistContents[playlistID] = nil
+                    throw error
+                }
+                playlistContents[playlistID]?.uris.formUnion(toAdd)
             }
 
         case .removeFromPlaylist:
@@ -256,7 +264,7 @@ public final class SyncEngine {
                 return effects
             }
             try await api.removeFromPlaylist(playlistID: playlistID, uris: batch.uris)
-            playlistContents[playlistID]?.subtract(batch.uris)
+            playlistContents[playlistID]?.uris.subtract(batch.uris)
             for id in batch.writeIDs { effects[id] = true }
 
         case .saveToLibrary:
@@ -307,7 +315,7 @@ public final class SyncEngine {
             description: RejectedPlaylistNaming.description(forSourceNamed: sourceName),
             isPublic: false
         )
-        playlistContents[created.id] = []
+        playlistContents[created.id] = ([], now())
         remember(created.id, for: sourceKey)
         return created.id
     }
@@ -337,9 +345,11 @@ public final class SyncEngine {
         return user.id
     }
 
-    /// The URIs in a playlist, loaded once per app session and kept up to date as we change it.
+    /// The URIs in a playlist, kept for a short while and updated as we change it.
     private func contents(of playlistID: String) async throws -> Set<String> {
-        if let cached = playlistContents[playlistID] { return cached }
+        if let cached = playlistContents[playlistID], now().timeIntervalSince(cached.loadedAt) < Self.contentsLifetime {
+            return cached.uris
+        }
         var uris = Set<String>()
         var offset = 0
         while true {
@@ -348,7 +358,7 @@ public final class SyncEngine {
             guard page.hasMore else { break }
             offset += page.rawCount
         }
-        playlistContents[playlistID] = uris
+        playlistContents[playlistID] = (uris, now())
         return uris
     }
 }

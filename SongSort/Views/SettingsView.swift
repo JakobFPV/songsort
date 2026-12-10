@@ -62,7 +62,7 @@ struct SettingsView: View {
         .confirmationDialog("Log out of Spotify?", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("Log out", role: .destructive) { Task { await app.logOut() } }
         } message: {
-            Text("Your sorting progress stays on this phone.")
+            Text("SongSort removes your login, your sorting progress and everything it read from Spotify from this phone. Your Spotify library isn't touched.")
         }
         .confirmationDialog("Start over with Liked Songs?", isPresented: $confirmStartOver, titleVisibility: .visible) {
             Button("Start over", role: .destructive) {
