@@ -61,13 +61,12 @@ public final class SpotifyClient: SpotifyAPI {
         )
     }
 
-    public func playlistItemURIs(playlistID: String, offset: Int, limit: Int) async throws -> Page<String> {
+    public func playlistItems(playlistID: String, offset: Int, limit: Int) async throws -> Page<PlaylistEntry> {
         let query = Self.paging(offset, limit) + [URLQueryItem(name: "additional_types", value: "track,episode")]
         let data = try await perform(Endpoint(method: "GET", path: "playlists/\(playlistID)/items", query: query))
         let dto = try decode(PagingDTO<PlaylistItemDTO>.self, from: data)
         return Page(
-            items: dto.items.compactMap { $0.content?.uri },
-            rawCount: dto.items.count,
+            items: dto.items.map { PlaylistEntry(uri: $0.content?.uri, track: $0.isLocal == true ? nil : $0.content?.makeTrack()) },
             offset: dto.offset ?? offset,
             total: dto.total
         )
@@ -79,10 +78,10 @@ public final class SpotifyClient: SpotifyAPI {
         return try decode(PlaylistDTO.self, from: data).makeSummary()
     }
 
-    public func addToPlaylist(playlistID: String, uris: [String]) async throws {
+    public func addToPlaylist(playlistID: String, uris: [String], position: Int?) async throws {
         guard !uris.isEmpty else { return }
         try Self.check(uris.count, max: SpotifyLimits.playlistWrite)
-        let body = try Self.encode(AddItemsBody(uris: uris))
+        let body = try Self.encode(AddItemsBody(uris: uris, position: position))
         _ = try await perform(Endpoint(method: "POST", path: "playlists/\(playlistID)/items", body: body))
     }
 

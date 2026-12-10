@@ -128,6 +128,7 @@ struct CreatePlaylistBody: Encodable {
 
 struct AddItemsBody: Encodable {
     let uris: [String]
+    let position: Int?
 }
 
 struct RemoveItemsBody: Encodable {

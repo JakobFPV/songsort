@@ -22,7 +22,7 @@ struct SettingsView: View {
             Section {
                 Picker("Order", selection: orderBinding) {
                     ForEach(QueueOrder.allCases, id: \.self) { order in
-                        Text(order.label).tag(order)
+                        Text(order.label(for: .likedSongs)).tag(order)
                     }
                 }
                 Button("Start over…", role: .destructive) { confirmStartOver = true }
@@ -47,7 +47,7 @@ struct SettingsView: View {
             }
 
             Section("How it works") {
-                Text("Keep leaves a song where it is. Reject adds it to the private playlist “Rejected – Liked Songs” and then removes it from Liked Songs. Undo reverses both.")
+                Text("Keep leaves a song where it is. Reject adds it to a private “Rejected – …” playlist and then removes it from Liked Songs or the playlist you're sorting. Undo reverses both.")
                 Text("Spotify can't restore a song's original “date added”. If you undo a reject after it was sent, the song returns to the top of Liked Songs.")
                     .foregroundStyle(.secondary)
             }

@@ -29,6 +29,10 @@ final class AppModel {
     /// The Spotify session ended: show "Log in again" (progress and pending changes are kept).
     var needsLogin: Bool { sessionExpired || env.sync.status == .needsLogin }
 
+    func makeSession(for source: SortSource) -> SortSession {
+        SortSession(source: source, api: env.api, store: env.store, sync: env.sync)
+    }
+
     // MARK: - Launch
 
     func start() async {

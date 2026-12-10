@@ -235,6 +235,17 @@ public final class SyncEngine {
             guard let ref = batch.playlist, let playlistID = try await resolve(ref, createIfMissing: true) else {
                 throw SpotifyError.badRequest("No playlist to add to.")
             }
+            if let position = batch.position {
+                // Putting a rejected song back where it was. If the playlist got shorter meanwhile, append.
+                do {
+                    try await api.addToPlaylist(playlistID: playlistID, uris: batch.uris, position: position)
+                } catch SpotifyError.badRequest {
+                    try await api.addToPlaylist(playlistID: playlistID, uris: batch.uris)
+                }
+                playlistContents[playlistID] = nil
+                for id in batch.writeIDs { effects[id] = true }
+                return effects
+            }
             let existing = try await contents(of: playlistID)
             var toAdd: [String] = []
             for (id, uri) in zip(batch.writeIDs, batch.uris) {
@@ -353,8 +364,8 @@ public final class SyncEngine {
         var uris = Set<String>()
         var offset = 0
         while true {
-            let page = try await api.playlistItemURIs(playlistID: playlistID, offset: offset, limit: SpotifyLimits.playlistItemsPage)
-            uris.formUnion(page.items)
+            let page = try await api.playlistItems(playlistID: playlistID, offset: offset, limit: SpotifyLimits.playlistItemsPage)
+            uris.formUnion(page.items.compactMap(\.uri))
             guard page.hasMore else { break }
             offset += page.rawCount
         }

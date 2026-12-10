@@ -68,7 +68,7 @@ struct SorterView: View {
             Menu {
                 Picker("Order", selection: orderBinding) {
                     ForEach(QueueOrder.allCases, id: \.self) { order in
-                        Text(order.label).tag(order)
+                        Text(order.label(for: model.session.source)).tag(order)
                     }
                 }
                 if let track = model.session.current, let url = SpotifyLinks.track(track) {
@@ -117,7 +117,9 @@ struct SorterView: View {
             message(
                 icon: "music.note",
                 title: "Nothing to sort",
-                text: "Your \(model.session.source.displayName) is empty. Like some songs in Spotify, then come back."
+                text: model.session.source == .likedSongs
+                    ? "Your Liked Songs is empty. Like some songs in Spotify, then come back."
+                    : "“\(model.session.source.displayName)” has no songs SongSort can sort."
             )
         case .finished:
             finished

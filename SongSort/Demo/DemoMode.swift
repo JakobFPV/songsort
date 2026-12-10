@@ -72,8 +72,10 @@ extension AppEnvironment {
         )
         let offline = options.offline
         let writeError = options.writeError
-        if offline != nil || writeError != nil {
-            environment.prepare = {
+        let tracks = options.tracks
+        environment.prepare = {
+                await api.addPlaylist(name: "Road Trip", uris: tracks.dropFirst(4).prefix(9).map(\.uri))
+                await api.addPlaylist(name: "Late Night", uris: tracks.dropFirst(14).prefix(6).map(\.uri))
                 if let offline {
                     var operations: [InMemorySpotifyAPI.Operation] = [
                         .currentUser, .myPlaylists, .playlistItems, .createPlaylist,
@@ -87,7 +89,6 @@ extension AppEnvironment {
                 if let writeError {
                     await api.failNext(.addToPlaylist, with: writeError, times: 10_000)
                 }
-            }
         }
         return environment
     }

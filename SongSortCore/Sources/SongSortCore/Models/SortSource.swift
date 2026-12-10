@@ -1,6 +1,6 @@
 import Foundation
 
-/// Something the user sorts: Liked Songs (Phase 1) or one of their playlists (Phase 2).
+/// Something the user sorts: Liked Songs or one of their playlists.
 public enum SortSource: Codable, Hashable, Sendable {
     case likedSongs
     case playlist(id: String, name: String)
@@ -21,21 +21,21 @@ public enum SortSource: Codable, Hashable, Sendable {
     }
 
     /// The write that takes a rejected song out of this source.
-    public func removalOp(for uri: String) -> WriteOp {
+    public func removalOp(for uri: String, positions: [Int]? = nil) -> WriteOp {
         switch self {
         case .likedSongs:
             WriteOp(kind: .removeFromLibrary, playlist: nil, uri: uri)
         case .playlist(let id, _):
-            WriteOp(kind: .removeFromPlaylist, playlist: .id(id), uri: uri)
+            WriteOp(kind: .removeFromPlaylist, playlist: .id(id), uri: uri, positions: positions)
         }
     }
 
     /// The writes for rejecting a song: first into the Rejected playlist, then out of the source.
     /// The order matters: if the first write fails, the second never runs, so a song can't get lost.
-    public func rejectOps(for track: Track) -> [WriteOp] {
+    public func rejectOps(for track: Track, positions: [Int]? = nil) -> [WriteOp] {
         [
             WriteOp(kind: .addToPlaylist, playlist: .rejected(sourceKey: key), uri: track.uri),
-            removalOp(for: track.uri),
+            removalOp(for: track.uri, positions: positions),
         ]
     }
 }

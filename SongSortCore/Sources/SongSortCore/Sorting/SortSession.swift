@@ -28,6 +28,8 @@ public final class SortSession {
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let hold: TimeInterval
     @ObservationIgnored private var sourceTracks: [Track] = []
+    /// A playlist's items in order (nil for ones without a URI), updated as songs are rejected.
+    @ObservationIgnored private var playlistOrder: [String?] = []
 
     public init(
         source: SortSource,
@@ -70,13 +72,7 @@ public final class SortSession {
         phase = .loading(loaded: 0, total: 0)
         store.update { $0.sourceNames[source.key] = source.displayName }
         do {
-            let fetch = try pageFetcher()
-            sourceTracks = try await LibraryLoader.loadAll(
-                fetchPage: fetch,
-                progress: { [weak self] loaded, total in
-                    await self?.updateLoadingProgress(loaded: loaded, total: total)
-                }
-            )
+            try await fetchSource()
             rebuildQueue()
         } catch let error as SpotifyError {
             phase = .failed(error)
@@ -85,13 +81,27 @@ public final class SortSession {
         }
     }
 
-    private func pageFetcher() throws -> @Sendable (Int, Int) async throws -> Page<Track> {
+    private func fetchSource() async throws {
+        let api = self.api
+        let progress: @Sendable (Int, Int) async -> Void = { [weak self] loaded, total in
+            await self?.updateLoadingProgress(loaded: loaded, total: total)
+        }
         switch source {
         case .likedSongs:
-            let api = self.api
-            return { offset, limit in try await api.savedTracks(offset: offset, limit: limit) }
-        case .playlist:
-            throw SpotifyError.badRequest("Sorting a playlist arrives in Phase 2.")
+            sourceTracks = try await LibraryLoader.loadAll(
+                fetchPage: { try await api.savedTracks(offset: $0, limit: $1) },
+                progress: progress
+            )
+        case .playlist(let id, _):
+            let entries = try await LibraryLoader.loadPages(
+                pageSize: SpotifyLimits.playlistItemsPage,
+                fetchPage: { try await api.playlistItems(playlistID: id, offset: $0, limit: $1) },
+                progress: progress
+            )
+            // Songs whose removal is still waiting count as gone already.
+            let leaving = store.state.outbox.urisPendingRemoval(from: source)
+            playlistOrder = entries.map(\.uri).filter { uri in uri.map { !leaving.contains($0) } ?? true }
+            sourceTracks = LibraryLoader.dedupe(entries.compactMap(\.track))
         }
     }
 
@@ -141,8 +151,13 @@ public final class SortSession {
     private func decide(_ decision: Decision) -> DecisionRecord? {
         guard phase == .sorting, let track = queue.first else { return nil }
         let date = now()
-        let record = DecisionRecord(track: track, decision: decision, date: date)
-        let ops = decision == .reject ? source.rejectOps(for: track) : []
+        var positions: [Int]?
+        if decision == .reject, case .playlist = source {
+            positions = playlistOrder.indices.filter { playlistOrder[$0] == track.uri }
+            playlistOrder.removeAll { $0 == track.uri }
+        }
+        let record = DecisionRecord(track: track, decision: decision, date: date, positions: positions)
+        let ops = decision == .reject ? source.rejectOps(for: track, positions: positions) : []
         let key = source.key
         let hold = self.hold
         queue.removeFirst()
@@ -172,6 +187,9 @@ public final class SortSession {
             if record.decision == .reject {
                 state.outbox.undo(decisionID: record.id, now: date)
             }
+        }
+        for position in (record.positions ?? []).sorted() {
+            playlistOrder.insert(track.uri, at: min(position, playlistOrder.count))
         }
         queue.removeAll { $0.id == track.id }
         queue.insert(track, at: 0)

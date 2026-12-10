@@ -90,7 +90,7 @@ final class SorterModel {
         restoredTrackID = record.trackID
         undoCount += 1
         let name = record.track?.name ?? "the song"
-        showToast(record.decision == .reject ? "Undone: “\(name)” stays in Liked Songs" : "Undone: “\(name)”")
+        showToast(record.decision == .reject ? "Undone: “\(name)” stays in \(session.source.displayName)" : "Undone: “\(name)”")
         playCurrent()
     }
 

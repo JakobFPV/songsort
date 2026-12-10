@@ -126,11 +126,11 @@ public actor InMemorySpotifyAPI: SpotifyAPI {
         return Self.page(of: summaries, offset: offset, limit: limit)
     }
 
-    public func playlistItemURIs(playlistID: String, offset: Int, limit: Int) async throws -> Page<String> {
+    public func playlistItems(playlistID: String, offset: Int, limit: Int) async throws -> Page<PlaylistEntry> {
         try await begin(.playlistItems, .playlistItems(playlistID: playlistID, offset: offset))
         try Self.check(limit, max: SpotifyLimits.playlistItemsPage)
-        let playlist = try editablePlaylist(playlistID)
-        return Self.page(of: playlist.uris, offset: offset, limit: limit)
+        let entries = try editablePlaylist(playlistID).uris.map { PlaylistEntry(uri: $0, track: catalog[$0]) }
+        return Self.page(of: entries, offset: offset, limit: limit)
     }
 
     public func createPlaylist(name: String, description: String, isPublic: Bool) async throws -> PlaylistSummary {
@@ -141,11 +141,16 @@ public actor InMemorySpotifyAPI: SpotifyAPI {
         return PlaylistSummary(id: playlist.id, name: name, ownerID: user.id, isCollaborative: false, trackCount: 0, snapshotID: nil)
     }
 
-    public func addToPlaylist(playlistID: String, uris: [String]) async throws {
+    public func addToPlaylist(playlistID: String, uris: [String], position: Int?) async throws {
         try await begin(.addToPlaylist, .addToPlaylist(playlistID: playlistID, uris: uris))
         try Self.check(uris.count, max: SpotifyLimits.playlistWrite)
         let index = try editablePlaylistIndex(playlistID)
-        playlists[index].uris.append(contentsOf: uris)
+        if let position {
+            guard position <= playlists[index].uris.count else { throw SpotifyError.badRequest("Spotify: Index out of bounds") }
+            playlists[index].uris.insert(contentsOf: uris, at: position)
+        } else {
+            playlists[index].uris.append(contentsOf: uris)
+        }
     }
 
     public func removeFromPlaylist(playlistID: String, uris: [String]) async throws {

@@ -27,22 +27,36 @@ public struct WriteOp: Codable, Hashable, Sendable {
     public var kind: WriteKind
     public var playlist: PlaylistRef?
     public var uri: String
+    /// For a removal: where every copy of the song was. For an add: the one place to insert it.
+    public var positions: [Int]?
 
-    public init(kind: WriteKind, playlist: PlaylistRef?, uri: String) {
+    public init(kind: WriteKind, playlist: PlaylistRef?, uri: String, positions: [Int]? = nil) {
         self.kind = kind
         self.playlist = playlist
         self.uri = uri
+        self.positions = positions
     }
 
-    /// The write that reverses this one (used by undo).
-    public var inverse: WriteOp {
+    /// The writes that reverse this one (used by undo), in the order they must be sent.
+    public var inverses: [WriteOp] {
         switch kind {
-        case .addToPlaylist: WriteOp(kind: .removeFromPlaylist, playlist: playlist, uri: uri)
-        case .removeFromPlaylist: WriteOp(kind: .addToPlaylist, playlist: playlist, uri: uri)
-        case .saveToLibrary: WriteOp(kind: .removeFromLibrary, playlist: nil, uri: uri)
-        case .removeFromLibrary: WriteOp(kind: .saveToLibrary, playlist: nil, uri: uri)
+        case .addToPlaylist:
+            return [WriteOp(kind: .removeFromPlaylist, playlist: playlist, uri: uri)]
+        case .removeFromPlaylist:
+            guard let positions, !positions.isEmpty else {
+                return [WriteOp(kind: .addToPlaylist, playlist: playlist, uri: uri)]
+            }
+            // Spotify removed every copy: put each back, lowest position first.
+            return positions.sorted().map { WriteOp(kind: .addToPlaylist, playlist: playlist, uri: uri, positions: [$0]) }
+        case .saveToLibrary:
+            return [WriteOp(kind: .removeFromLibrary, playlist: nil, uri: uri)]
+        case .removeFromLibrary:
+            return [WriteOp(kind: .saveToLibrary, playlist: nil, uri: uri)]
         }
     }
+
+    /// An insert at a fixed place is sent on its own.
+    var isPositionalAdd: Bool { kind == .addToPlaylist && positions != nil }
 }
 
 public struct PendingWrite: Codable, Identifiable, Sendable, Equatable {
@@ -92,6 +106,7 @@ public struct WriteBatch: Sendable, Equatable {
     public let playlist: PlaylistRef?
     public let writeIDs: [UUID]
     public let uris: [String]
+    public let position: Int?
 }
 
 /// The persistent queue of Spotify changes. Pure value type: the `SyncEngine` decides when to send,
@@ -139,6 +154,8 @@ public struct Outbox: Codable, Sendable, Equatable {
         var ids: [UUID] = []
         var uris: [String] = []
         var urisInBatch = Set<String>()
+        // A positional insert that has to wait holds back later ones in the same playlist.
+        var blockedInserts = Set<PlaylistRef>()
 
         for write in writes {
             switch write.state {
@@ -147,11 +164,16 @@ public struct Outbox: Codable, Sendable, Equatable {
             case .inFlight, .failed:
                 blocked.insert(write.op.uri)
             case .pending:
-                let ready = write.eligibleAt <= now && !blocked.contains(write.op.uri)
+                var ready = write.eligibleAt <= now && !blocked.contains(write.op.uri)
+                if write.op.isPositionalAdd, let playlist = write.op.playlist {
+                    if blockedInserts.contains(playlist) { ready = false }
+                    if !ready || head != nil { blockedInserts.insert(playlist) }
+                }
                 if let head {
                     let fits = ready
                         && write.op.kind == head.op.kind
                         && write.op.playlist == head.op.playlist
+                        && !head.op.isPositionalAdd && !write.op.isPositionalAdd
                         && ids.count < head.op.kind.batchLimit
                         && !urisInBatch.contains(write.op.uri)
                     if fits {
@@ -172,7 +194,7 @@ public struct Outbox: Codable, Sendable, Equatable {
             }
         }
         guard let head else { return nil }
-        return WriteBatch(kind: head.op.kind, playlist: head.op.playlist, writeIDs: ids, uris: uris)
+        return WriteBatch(kind: head.op.kind, playlist: head.op.playlist, writeIDs: ids, uris: uris, position: head.op.positions.flatMap { head.op.isPositionalAdd ? $0.first : nil })
     }
 
     /// When the earliest held write becomes due (nil if nothing is waiting on time).
@@ -191,7 +213,7 @@ public struct Outbox: Codable, Sendable, Equatable {
     /// Reverses a swipe: unsent writes are dropped (Spotify never sees them); applied writes get an
     /// inverse write, in reverse order; in-flight writes are reversed when they complete.
     public mutating func undo(decisionID: UUID, now: Date) {
-        var inverses: [WriteOp] = []
+        var inverses: [[WriteOp]] = []
         writes.removeAll { write in
             guard write.decisionID == decisionID else { return false }
             switch write.state {
@@ -206,12 +228,12 @@ public struct Outbox: Codable, Sendable, Equatable {
             case .inFlight:
                 writes[index].compensateOnCompletion = true
             case .done(let effective):
-                if effective { inverses.append(writes[index].op.inverse) }
+                if effective { inverses.append(writes[index].op.inverses) }
             case .pending, .failed:
                 break
             }
         }
-        enqueue(inverses.reversed(), decisionID: UUID(), now: now, hold: 0)
+        enqueue(inverses.reversed().flatMap { $0 }, decisionID: UUID(), now: now, hold: 0)
     }
 
     /// Sends everything held right away (leaving the sorter, app going to the background).
@@ -233,7 +255,7 @@ public struct Outbox: Codable, Sendable, Equatable {
             writes[index].state = .done(effective: effective)
             if writes[index].compensateOnCompletion {
                 writes[index].compensateOnCompletion = false
-                if effective { compensations.append(writes[index].op.inverse) }
+                if effective { compensations += writes[index].op.inverses }
             }
         }
         enqueue(compensations, decisionID: UUID(), now: now, hold: 0)
