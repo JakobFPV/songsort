@@ -13,8 +13,11 @@ public struct DecisionRecord: Codable, Sendable, Identifiable, Equatable {
     /// Full song details for recent decisions, so undo can bring the card back even after a relaunch.
     /// Dropped for older records to keep the saved file small.
     public var track: Track?
+    /// For a song rejected from a playlist: where its copies were, so undo can put them back.
+    public var positions: [Int]?
 
-    public init(id: UUID = UUID(), track: Track, decision: Decision, date: Date) {
+    public init(id: UUID = UUID(), track: Track, decision: Decision, date: Date, positions: [Int]? = nil) {
+        self.positions = positions
         self.id = id
         self.trackID = track.id
         self.decision = decision

@@ -118,6 +118,23 @@ struct ErrorEnvelopeDTO: Decodable {
     let error: Body
 }
 
+struct ArtistDTO: Decodable {
+    let id: String
+    let name: String
+    let genres: [String]?
+}
+
+struct ArtistAlbumDTO: Decodable {
+    let id: String
+    let name: String
+    let releaseDate: String?
+    let images: [ImageDTO]?
+}
+
+struct SearchDTO: Decodable {
+    let tracks: PagingDTO<TrackDTO?>
+}
+
 // Request bodies
 
 struct CreatePlaylistBody: Encodable {
@@ -128,6 +145,7 @@ struct CreatePlaylistBody: Encodable {
 
 struct AddItemsBody: Encodable {
     let uris: [String]
+    let position: Int?
 }
 
 struct RemoveItemsBody: Encodable {

@@ -22,7 +22,7 @@ struct SettingsView: View {
             Section {
                 Picker("Order", selection: orderBinding) {
                     ForEach(QueueOrder.allCases, id: \.self) { order in
-                        Text(order.label).tag(order)
+                        Text(order.label(for: .likedSongs)).tag(order)
                     }
                 }
                 Button("Start over…", role: .destructive) { confirmStartOver = true }
@@ -47,14 +47,17 @@ struct SettingsView: View {
             }
 
             Section("How it works") {
-                Text("Keep leaves a song where it is. Reject adds it to the private playlist “Rejected – Liked Songs” and then removes it from Liked Songs. Undo reverses both.")
+                Text("Keep leaves a song where it is. Reject adds it to a private “Rejected – …” playlist and then removes it from Liked Songs or the playlist you're sorting. Undo reverses both.")
                 Text("Spotify can't restore a song's original “date added”. If you undo a reject after it was sent, the song returns to the top of Liked Songs.")
                     .foregroundStyle(.secondary)
             }
             .font(.footnote)
 
             Section {
+                Link("Privacy policy and terms", destination: SpotifyLinks.privacy)
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
+            } footer: {
+                Text("Music and cover art come from Spotify. SongSort isn't made or endorsed by Spotify.")
             }
         }
         .navigationTitle("Settings")
@@ -62,7 +65,7 @@ struct SettingsView: View {
         .confirmationDialog("Log out of Spotify?", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("Log out", role: .destructive) { Task { await app.logOut() } }
         } message: {
-            Text("Your sorting progress stays on this phone.")
+            Text("SongSort sends any waiting changes, then removes your login, your sorting progress and everything it read from Spotify from this phone. Changes that can't be sent right now are dropped.")
         }
         .confirmationDialog("Start over with Liked Songs?", isPresented: $confirmStartOver, titleVisibility: .visible) {
             Button("Start over", role: .destructive) {

@@ -43,7 +43,7 @@ protocol MusicPlayer: AnyObject {
     func togglePause()
     func seek(to positionMs: Int)
     /// Opens Spotify briefly to wake it up and authorize playback, then returns to SongSort.
-    func startSpotify(playing track: Track?)
+    func startSpotify(playing track: Track?, from positionMs: Int)
     /// Handles the redirect back from the Spotify app. Returns false if the URL isn't for the player.
     func handle(url: URL) -> Bool
     func appDidBecomeActive()
@@ -51,6 +51,8 @@ protocol MusicPlayer: AnyObject {
 }
 
 enum SpotifyLinks {
+    /// SongSort's privacy policy and terms of use.
+    static let privacy = URL(string: "https://github.com/JakobFPV/songsort/blob/main/PRIVACY.md")!
     /// Spotify's App Store page (used when the app isn't installed).
     static let appStore = URL(string: "https://apps.apple.com/app/id324684580")!
 

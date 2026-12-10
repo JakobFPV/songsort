@@ -37,9 +37,9 @@ struct SpotifyClientTests {
 
     @Test func playlistItemsReadBothItemAndDeprecatedTrack() async throws {
         let transport = StubTransport { _, _ in .init(json: Fixtures.playlistItemsPage) }
-        let page = try await client(transport).playlistItemURIs(playlistID: "PL1", offset: 0, limit: 50)
+        let page = try await client(transport).playlistItems(playlistID: "PL1", offset: 0, limit: 50)
         #expect(transport.requests.first?.url?.path == "/v1/playlists/PL1/items")
-        #expect(page.items == ["spotify:track:new", "spotify:track:old", "spotify:episode:ep"])
+        #expect(page.items.map(\.uri) == ["spotify:track:new", "spotify:track:old", "spotify:episode:ep"])
     }
 
     @Test func removeFromLibraryUsesTheGenericLibraryEndpoint() async throws {

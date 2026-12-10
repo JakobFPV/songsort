@@ -1,8 +1,8 @@
 # SongSort — Plan
 
-A personal iPhone app that works like Tinder for your Spotify library. It shows one song at a time, plays it from about the middle in the Spotify app, and you swipe right to keep or left to reject.
+A personal iPhone app for swiping through your Spotify library. It shows one song at a time, plays it from its best part in the Spotify app, and you swipe right to keep or left to reject.
 
-**Status:** Phase 1 — **complete** (built, 102 tests passing, Simulator walkthrough done; the 📱 items wait for your iPhone checklist in the README) · Phase 2 — not started · Phase 3 — waiting for your Discover decision (§4)
+**Status:** all three phases are built (139 tests, Simulator walkthrough). Discover uses option C. The 📱 items still need a check on a real iPhone (README checklist).
 
 ---
 
@@ -67,8 +67,8 @@ Sources: [Nov 2024 Web API changes](https://developer.spotify.com/blog/2024-11-2
 
 ### 3.2 The swipe card and playback
 - The card shows cover art (unmodified, as Spotify's policy requires), title, all artists, album, release year (from `release_date`) and length (m:ss).
-- When a card becomes current, the app sends App Remote `play(uri)` and then immediately `seek(duration / 2)`. The next two cards are already rendered behind the current one, and their cover art is prefetched, so there's never a loading screen between cards. Spotify writes happen in the background (§3.4).
-- Controls: play/pause, **↺ from the middle**, **+15 s**, and a draggable progress bar. Position comes from App Remote player-state events and is interpolated between them.
+- When a card becomes current, the app sends App Remote `play(uri)` and then seeks 30 % into the song, about where a first chorus usually is. The next two cards are already rendered behind the current one, and their cover art is prefetched, so there's never a loading screen between cards. Spotify writes happen in the background (§3.4).
+- Controls: play/pause, **✨ best part**, **+15 s**, and a draggable progress bar. Position comes from App Remote player-state events and is interpolated between them.
 - Connection: when the sorter opens, the app connects silently if Spotify is already running. If it isn't, the card shows **"▶ Start playback"**. Tapping it calls `authorizeAndPlayURI`, which opens Spotify for a moment and returns automatically. After that, every new card plays on its own. Leaving the sorter pauses playback.
 - If a song doesn't start within a few seconds (unavailable in your country, Spotify offline, another device took over), the card says so. You can still keep or reject it.
 
@@ -118,7 +118,7 @@ Everything you use while sorting sits in the bottom half: progress bar, playback
 
 ---
 
-## 4. Discover — DECISION NEEDED before Phase 3
+## 4. Discover — decided: option C
 
 **The honest picture:** Discover was built on Recommendations, Related Artists, audio features, genre seeds and Spotify's genre playlists. A new app can use none of them. It also can't see popularity or read public playlists, and search returns 10 results per call. What's left: your top artists and tracks, recently played, followed artists, Liked Songs, search with a `genre:` filter, and an artist's albums and tracks. Artist genres still exist but are deprecated and may be empty. **No option will match the old "songs like this" quality.** These are the realistic ones:
 
@@ -136,7 +136,7 @@ Notes for every option:
 - Keep adds the song to Liked Songs, or to a playlist chosen in Discover settings. Reject is stored so the song never comes back.
 - Phase 3 starts with a short check on your account: how many of your top artists still have genres. If most are empty, B can't match genres, and A/C fall back to search only.
 
-**Please choose A, B, C or D** (or ask for a variation).
+**Chosen: C.** Built in `DiscoverEngine`: familiar artists are your top artists whose genres match; new ones come from genre search, kept only within 20 years of your usual release year and not by artists you already play. Followed artists aren't read (the app doesn't ask for that permission).
 
 ---
 
@@ -161,11 +161,11 @@ Legend: `[x]` = verified, `[ ]` = not yet. P1/P2/P3 = phase. "📱" = can only b
 
 ### Swipe card
 - [x] P1 Card shows cover art, title, artist(s), album, release year, track length *(S; artwork and year decoding T)*
-- [ ] P1 The song starts on its own at about the middle (±5 s) when the card appears 📱 *(S with the simulated player; real App Remote, checklist 4)*
+- [ ] P1 The song starts on its own at its best part when the card appears 📱 *(S with the simulated player; real App Remote, checklist 4)*
 - [x] P1 Swipe right or tap Keep keeps. Swipe left or tap Reject rejects. A short drag snaps back *(S)*
 - [ ] P1 The next card appears instantly (no spinner) and its song starts within about 1 s on a normal connection 📱 *(no spinner S; timing, checklist 5)*
 - [x] P1 Undo brings back the last card and reverses its Spotify changes; repeated undo goes further back *(T + S)*
-- [ ] P1 Pause/resume, replay from the middle, +15 s and the draggable progress bar work 📱 *(all S with the simulated player; checklist 9)*
+- [ ] P1 Pause/resume, jump to the best part, +15 s and the draggable progress bar work 📱 *(all S with the simulated player; checklist 9)*
 - [x] P1 Counter shows "n / total", e.g. "37 / 412" *(T + S)*
 
 ### Sort Liked Songs
@@ -178,15 +178,15 @@ Legend: `[x]` = verified, `[ ]` = not yet. P1/P2/P3 = phase. "📱" = can only b
 - [x] P1 Pending Spotify changes survive quitting the app and are sent on the next launch. Home shows how many are waiting *(T + S)*
 
 ### Sort a playlist
-- [ ] P2 The picker lists only playlists you can edit, without SongSort's Rejected playlists
-- [ ] P2 Reject moves the song to "Rejected – <playlist>"; undo puts it back at its old position
-- [ ] P2 Same resume, undo, start-over and counter behaviour as Liked Songs
+- [x] P2 The picker lists only playlists you can edit, without SongSort's Rejected playlists *(T + S)*
+- [x] P2 Reject moves the song to "Rejected – <playlist>"; undo puts it back at its old position *(T + S; 📱 checklist 12)*
+- [x] P2 Same resume, undo, start-over and counter behaviour as Liked Songs *(T + S)*
 
-### Discover (after your §4 decision)
-- [ ] P3 Pick one or more genres
-- [ ] P3 Suggestions are songs not in Liked Songs that fit the genres and your taste (per the chosen option)
-- [ ] P3 Keep adds to Liked Songs or to the playlist set in Discover settings. A rejected song never shows again
-- [ ] P3 A genre that runs out shows "No more good matches for <genre>" instead of weaker songs
+### Discover
+- [x] P3 Pick one or more genres *(S)*
+- [x] P3 Suggestions are songs not in Liked Songs that fit the genres and your taste *(T + S; 📱 checklist 13)*
+- [x] P3 Keep adds to Liked Songs or to the playlist set in Discover settings. A rejected song never shows again *(T)*
+- [x] P3 A genre that runs out shows "No more good matches for <genre>" instead of weaker songs *(T + S)*
 
 ### General
 - [x] P1 Clear messages for: Spotify not installed, Spotify not running/not playing, login expired, offline, rate limit/quota, failed write. No silent failures *(all S except "Spotify didn't start this song", which needs the real Spotify app)*
@@ -207,18 +207,18 @@ Legend: `[x]` = verified, `[ ]` = not yet. P1/P2/P3 = phase. "📱" = can only b
 4. Tests; Simulator walkthrough of every screen that doesn't need live playback; README with setup and an iPhone checklist
 5. Re-check §6 P1 criteria and mark them
 
-**Phase 2 — Sort a playlist:** editable-playlist picker, playlist source (snapshot handling, all-copies removal, re-insert on undo), per-playlist Rejected playlists, tests.
+**Phase 2 — Sort a playlist** ✅**:** editable-playlist picker, playlist source (snapshot handling, all-copies removal, re-insert on undo), per-playlist Rejected playlists, tests.
 
-**Phase 3 — Discover:** account check (genre coverage); the chosen option; genre picker; Discover settings (keep target); "out of good matches" logic; tests.
+**Phase 3 — Discover** ✅**:** account check (genre coverage); the chosen option; genre picker; Discover settings (keep target); "out of good matches" logic; tests.
 
-**Phase 4 — Hardening** (if needed after your phone testing): library caching for very large libraries, playback tweaks (e.g. switch to Web API `position_ms` if the play-then-seek blip is audible), polish.
+**Phase 4 — Hardening** ✅ bug audit done (stale Rejected-playlist cache, unreadable progress file, logout and account switching, token refresh, duplicate POSTs). Library caching and a switch to Web API `position_ms` stay unbuilt: they were only for problems seen in phone testing, and none has been reported.
 
 ---
 
 ## 8. Verification
 - **Automated** (`swift test` in `SongSortCore`): everything in §6 "Engineering".
 - **Simulator:** build the app, run it in normal mode (login screen and config states) and demo mode (Home, sorter, swipes, undo, counter, resume after relaunch, start over, empty library, done screen, error banners).
-- **iPhone checklist** (README): login, auto-play near the middle, keep/reject, the "Rejected – Liked Songs" playlist in Spotify, undo, quit and resume, offline behaviour.
+- **iPhone checklist** (README): login, auto-play at the best part, keep/reject, the "Rejected – Liked Songs" playlist in Spotify, undo, quit and resume, offline behaviour.
 
 ### Phase 1 results (16 Nov 2026)
 - `swift test` in `SongSortCore`: **102 tests in 10 suites pass**. The same suite passes on the iOS 27.2 Simulator (`xcodebuild test -scheme SongSortCore`).
@@ -226,7 +226,7 @@ Legend: `[x]` = verified, `[ ]` = not yet. P1/P2/P3 = phase. "📱" = can only b
 - Simulator walkthrough (iPhone 17 / iOS 27.2, dark mode; iPhone SE / iOS 18, light mode):
   - Login screen with missing Client ID
   - Home: not started, in progress ("9 of 36 sorted · 4 rejected", "Resume · 10 / 36"), and after Start over
-  - Sorter: card, auto-play from the middle (simulated), swipe and tap keep/reject, short-drag snap-back, undo (including an already-synced reject), order menu, scrubbing, Middle, +15 s, pause
+  - Sorter: card, auto-play from the best part (simulated), swipe and tap keep/reject, short-drag snap-back, undo (including an already-synced reject), order menu, scrubbing, Best part, +15 s, pause
   - Resume after quitting; Start over with confirmation; Settings; "All 3 songs sorted"; "Nothing to sort"
   - Error messages: Spotify not running, Spotify not installed, offline (banner and failed load), login expired, quota reached, failed write with Retry
 - Notes:

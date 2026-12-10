@@ -10,8 +10,8 @@ struct SorterView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @Environment(AppModel.self) private var app
 
-    init(session: SortSession, player: any MusicPlayer, sync: SyncEngine) {
-        _model = State(initialValue: SorterModel(session: session, player: player, sync: sync))
+    init(session: SortSession, player: any MusicPlayer, sync: SyncEngine, highlights: Highlights) {
+        _model = State(initialValue: SorterModel(session: session, player: player, sync: sync, highlights: highlights))
     }
 
     var body: some View {
@@ -22,6 +22,17 @@ struct SorterView: View {
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .task { await model.appear() }
+        // Discover can run out of cards while it fetches more: play the first one that arrives.
+        .onChange(of: model.session.phase) { _, phase in
+            if phase == .sorting, model.player.state?.trackURI != model.session.current?.uri { model.playCurrent() }
+        }
+        .onChange(of: model.session.exhaustedGenres) { old, new in
+            let ranOut = new.filter { !old.contains($0) }
+            // Once every genre is used up, the end screen says so instead.
+            if !ranOut.isEmpty, new.count < app.env.store.state.discoverGenres.count {
+                model.showToast("No more good matches for \(ranOut.joined(separator: ", "))")
+            }
+        }
         .onDisappear { model.disappear() }
         .sensoryFeedback(.impact(weight: .medium), trigger: model.decisionCount)
         .sensoryFeedback(.selection, trigger: model.undoCount)
@@ -32,7 +43,9 @@ struct SorterView: View {
                 Task { await model.startOver() }
             }
         } message: {
-            Text("SongSort forgets which songs you've already sorted here. Songs already in “\(RejectedPlaylistNaming.name(forSourceNamed: model.session.source.displayName))” stay there.")
+            Text(model.session.source == .discover
+                ? "SongSort forgets what you've swiped here, so rejected songs can be suggested again. Songs you kept stay saved."
+                : "SongSort forgets which songs you've already sorted here. Songs already in “\(RejectedPlaylistNaming.name(forSourceNamed: model.session.source.displayName))” stay there.")
         }
     }
 
@@ -66,9 +79,11 @@ struct SorterView: View {
             Spacer()
 
             Menu {
-                Picker("Order", selection: orderBinding) {
-                    ForEach(QueueOrder.allCases, id: \.self) { order in
-                        Text(order.label).tag(order)
+                if model.session.source != .discover {
+                    Picker("Order", selection: orderBinding) {
+                        ForEach(QueueOrder.allCases, id: \.self) { order in
+                            Text(order.label(for: model.session.source)).tag(order)
+                        }
                     }
                 }
                 if let track = model.session.current, let url = SpotifyLinks.track(track) {
@@ -113,12 +128,18 @@ struct SorterView: View {
             loading
         case .failed(let error):
             failure(error)
+        case .empty where model.session.source == .discover:
+            message(icon: "sparkles", title: "No good matches", text: outOfMatches)
         case .empty:
             message(
                 icon: "music.note",
                 title: "Nothing to sort",
-                text: "Your \(model.session.source.displayName) is empty. Like some songs in Spotify, then come back."
+                text: model.session.source == .likedSongs
+                    ? "Your Liked Songs is empty. Like some songs in Spotify, then come back."
+                    : "“\(model.session.source.displayName)” has no songs SongSort can sort."
             )
+        case .finished where model.session.source == .discover:
+            message(icon: "sparkles", title: "That's all for now", text: outOfMatches)
         case .finished:
             finished
         case .sorting:
@@ -134,6 +155,11 @@ struct SorterView: View {
         }
     }
 
+    private var outOfMatches: String {
+        let genres = app.env.store.state.discoverGenres.joined(separator: ", ")
+        return "No more good matches for \(genres). Pick other genres to keep going."
+    }
+
     private var loading: some View {
         VStack(spacing: 14) {
             Spacer()
@@ -146,7 +172,7 @@ struct SorterView: View {
                     .monospacedDigit()
             } else {
                 ProgressView()
-                Text("Loading \(model.session.source.displayName)…")
+                Text(model.session.source == .discover ? "Finding songs…" : "Loading \(model.session.source.displayName)…")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -196,6 +222,13 @@ struct SorterView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Spacer()
+            if model.session.canUndo {
+                Button("Undo last swipe") {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { model.undo() }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+            }
             Button("Done") { dismiss() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)

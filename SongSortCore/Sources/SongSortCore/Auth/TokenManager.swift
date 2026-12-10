@@ -135,6 +135,8 @@ public actor TokenManager: AccessTokenProvider {
                 "refresh_token": current.refreshToken,
                 "client_id": configuration.clientID,
             ])
+            // Logged out (or logged in anew) while we were waiting: don't bring the old session back.
+            guard tokens?.refreshToken == current.refreshToken else { throw SpotifyError.loginRequired }
             let updated = OAuthTokens(
                 accessToken: response.accessToken,
                 // Spotify may rotate the refresh token; keep the old one if it doesn't.
@@ -145,7 +147,11 @@ public actor TokenManager: AccessTokenProvider {
             tokens = updated
             store.saveTokens(updated)
             return updated
-        } catch is OAuthFailure {
+        } catch let failure as OAuthFailure {
+            guard ["invalid_grant", "invalid_client"].contains(failure.code) else {
+                throw SpotifyError.server(status: 400)
+            }
+            guard tokens?.refreshToken == current.refreshToken else { throw SpotifyError.loginRequired }
             // The refresh token was revoked or expired: the session is over.
             tokens = nil
             store.deleteTokens()

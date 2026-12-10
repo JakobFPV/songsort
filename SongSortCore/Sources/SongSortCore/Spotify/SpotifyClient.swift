@@ -52,17 +52,21 @@ public final class SpotifyClient: SpotifyAPI {
 
     public func myPlaylists(offset: Int, limit: Int) async throws -> Page<PlaylistSummary> {
         let data = try await perform(Endpoint(method: "GET", path: "me/playlists", query: Self.paging(offset, limit)))
-        let dto = try decode(PagingDTO<PlaylistDTO>.self, from: data)
-        return Page(items: dto.items.map { $0.makeSummary() }, offset: dto.offset ?? offset, total: dto.total)
+        let dto = try decode(PagingDTO<PlaylistDTO?>.self, from: data)
+        return Page(
+            items: dto.items.compactMap { $0?.makeSummary() },
+            rawCount: dto.items.count,
+            offset: dto.offset ?? offset,
+            total: dto.total
+        )
     }
 
-    public func playlistItemURIs(playlistID: String, offset: Int, limit: Int) async throws -> Page<String> {
+    public func playlistItems(playlistID: String, offset: Int, limit: Int) async throws -> Page<PlaylistEntry> {
         let query = Self.paging(offset, limit) + [URLQueryItem(name: "additional_types", value: "track,episode")]
         let data = try await perform(Endpoint(method: "GET", path: "playlists/\(playlistID)/items", query: query))
         let dto = try decode(PagingDTO<PlaylistItemDTO>.self, from: data)
         return Page(
-            items: dto.items.compactMap { $0.content?.uri },
-            rawCount: dto.items.count,
+            items: dto.items.map { PlaylistEntry(uri: $0.content?.uri, track: $0.isLocal == true ? nil : $0.content?.makeTrack()) },
             offset: dto.offset ?? offset,
             total: dto.total
         )
@@ -74,10 +78,10 @@ public final class SpotifyClient: SpotifyAPI {
         return try decode(PlaylistDTO.self, from: data).makeSummary()
     }
 
-    public func addToPlaylist(playlistID: String, uris: [String]) async throws {
+    public func addToPlaylist(playlistID: String, uris: [String], position: Int?) async throws {
         guard !uris.isEmpty else { return }
         try Self.check(uris.count, max: SpotifyLimits.playlistWrite)
-        let body = try Self.encode(AddItemsBody(uris: uris))
+        let body = try Self.encode(AddItemsBody(uris: uris, position: position))
         _ = try await perform(Endpoint(method: "POST", path: "playlists/\(playlistID)/items", body: body))
     }
 
@@ -105,6 +109,53 @@ public final class SpotifyClient: SpotifyAPI {
         try Self.check(uris.count, max: SpotifyLimits.libraryContains)
         let data = try await perform(Endpoint(method: "GET", path: "me/library/contains", query: [Self.urisItem(uris)]))
         return try decode([Bool].self, from: data)
+    }
+
+    public func topArtists() async throws -> [Artist] {
+        let query = [URLQueryItem(name: "limit", value: String(SpotifyLimits.topArtists)), URLQueryItem(name: "time_range", value: "medium_term")]
+        let data = try await perform(Endpoint(method: "GET", path: "me/top/artists", query: query))
+        return try decode(PagingDTO<ArtistDTO>.self, from: data).items.map {
+            Artist(id: $0.id, name: $0.name, genres: $0.genres ?? [])
+        }
+    }
+
+    public func searchTracks(genre: String, offset: Int) async throws -> Page<Track> {
+        let query = [
+            URLQueryItem(name: "q", value: "genre:\"\(genre.replacingOccurrences(of: "\"", with: ""))\""),
+            URLQueryItem(name: "type", value: "track"),
+        ] + Self.paging(offset, SpotifyLimits.searchPage)
+        let data = try await perform(Endpoint(method: "GET", path: "search", query: query))
+        let dto = try decode(SearchDTO.self, from: data).tracks
+        return Page(
+            items: dto.items.compactMap { $0?.makeTrack() },
+            rawCount: dto.items.count,
+            offset: dto.offset ?? offset,
+            total: dto.total
+        )
+    }
+
+    public func albums(artistID: String) async throws -> [Album] {
+        let query = [URLQueryItem(name: "include_groups", value: "album,single")] + Self.paging(0, SpotifyLimits.artistAlbumsPage)
+        let data = try await perform(Endpoint(method: "GET", path: "artists/\(artistID)/albums", query: query))
+        return try decode(PagingDTO<ArtistAlbumDTO>.self, from: data).items.map {
+            Album(
+                id: $0.id,
+                name: $0.name,
+                releaseYear: Track.releaseYear(from: $0.releaseDate),
+                artworkURL: AlbumDTO(name: $0.name, releaseDate: $0.releaseDate, images: $0.images).bestImageURL
+            )
+        }
+    }
+
+    public func albumTracks(_ album: Album) async throws -> [Track] {
+        let data = try await perform(Endpoint(method: "GET", path: "albums/\(album.id)/tracks", query: Self.paging(0, SpotifyLimits.albumTracksPage)))
+        // These tracks come without their album, so fill it in.
+        return try decode(PagingDTO<TrackDTO>.self, from: data).items.compactMap { $0.makeTrack() }.map {
+            Track(
+                id: $0.id, uri: $0.uri, name: $0.name, artists: $0.artists, album: album.name,
+                releaseYear: album.releaseYear, durationMs: $0.durationMs, artworkURL: album.artworkURL
+            )
+        }
     }
 
     // MARK: - Plumbing
@@ -168,7 +219,8 @@ public final class SpotifyClient: SpotifyAPI {
                 rateLimitRetries += 1
                 try await pause(retryAfter)
             case 500...:
-                guard serverRetries < 1 else { throw SpotifyError.server(status: status) }
+                // A POST may have been applied despite the error, so only repeat requests that are safe to repeat.
+                guard serverRetries < 1, endpoint.method != "POST" else { throw SpotifyError.server(status: status) }
                 serverRetries += 1
                 try await pause(1)
             default:

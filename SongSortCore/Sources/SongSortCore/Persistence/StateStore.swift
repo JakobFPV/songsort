@@ -14,8 +14,25 @@ public struct PersistedState: Codable, Sendable, Equatable {
     public var rejectedPlaylistIDs: [String: String] = [:]
     /// Source key → display name, used to name a new Rejected playlist.
     public var sourceNames: [String: String] = [:]
+    /// The genres last picked in Discover.
+    public var discoverGenres: [String] = []
+    /// Where Discover puts kept songs; nil = Liked Songs.
+    public var discoverPlaylistID: String?
 
     public init() {}
+
+    /// Every field is optional on disk, so a file written by an older version still loads.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        version = try values.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        user = try values.decodeIfPresent(SpotifyUser.self, forKey: .user)
+        ledgers = try values.decodeIfPresent([String: SortLedger].self, forKey: .ledgers) ?? [:]
+        outbox = try values.decodeIfPresent(Outbox.self, forKey: .outbox) ?? Outbox()
+        rejectedPlaylistIDs = try values.decodeIfPresent([String: String].self, forKey: .rejectedPlaylistIDs) ?? [:]
+        sourceNames = try values.decodeIfPresent([String: String].self, forKey: .sourceNames) ?? [:]
+        discoverGenres = try values.decodeIfPresent([String].self, forKey: .discoverGenres) ?? []
+        discoverPlaylistID = try values.decodeIfPresent(String.self, forKey: .discoverPlaylistID)
+    }
 
     public func ledger(for source: SortSource) -> SortLedger? {
         ledgers[source.key]
@@ -46,7 +63,15 @@ public struct JSONFileStatePersistence: StatePersistence {
 
     public func load() -> PersistedState? {
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return try? JSONDecoder().decode(PersistedState.self, from: data)
+        do {
+            return try JSONDecoder().decode(PersistedState.self, from: data)
+        } catch {
+            // Keep the unreadable file: the next save would otherwise replace the progress in it.
+            let backup = fileURL.appendingPathExtension("unreadable")
+            try? FileManager.default.removeItem(at: backup)
+            try? FileManager.default.moveItem(at: fileURL, to: backup)
+            return nil
+        }
     }
 
     @concurrent

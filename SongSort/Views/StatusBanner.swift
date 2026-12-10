@@ -109,10 +109,11 @@ struct StatusBanner: View {
 }
 
 extension QueueOrder {
-    var label: String {
-        switch self {
-        case .sourceOrder: "Newest first"
-        case .reversed: "Oldest first"
+    func label(for source: SortSource) -> String {
+        let isLiked = source == .likedSongs
+        return switch self {
+        case .sourceOrder: isLiked ? "Newest first" : "Playlist order"
+        case .reversed: isLiked ? "Oldest first" : "Last song first"
         case .shuffled: "Shuffle"
         }
     }

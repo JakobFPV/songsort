@@ -29,6 +29,10 @@ final class AppModel {
     /// The Spotify session ended: show "Log in again" (progress and pending changes are kept).
     var needsLogin: Bool { sessionExpired || env.sync.status == .needsLogin }
 
+    func makeSession(for source: SortSource) -> SortSession {
+        SortSession(source: source, api: env.api, store: env.store, sync: env.sync)
+    }
+
     // MARK: - Launch
 
     func start() async {
@@ -81,13 +85,29 @@ final class AppModel {
         defer { isLoggingIn = false }
 
         let request = AuthorizationRequest(configuration: env.configuration)
+        let previousUserID = env.store.state.user?.id
         do {
             let callbackURL = try await authenticate(request.url)
+            // Nothing is sent until we know it's the same account as before.
+            env.sync.stop()
+            defer { env.sync.start() }
             try await tokens.completeLogin(callbackURL: callbackURL, request: request)
+            let user: SpotifyUser
+            do {
+                user = try await env.api.currentUser()
+            } catch {
+                // Without knowing whose account this is, don't keep the login.
+                await tokens.logout()
+                throw error
+            }
+            if let previousUserID, previousUserID != user.id {
+                env.store.update { $0 = PersistedState() }
+                env.sync.resetCaches()
+            }
+            env.store.update { $0.user = user }
             sessionExpired = false
             route = .home
             env.sync.loginRestored()
-            await refreshUser()
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             // Closed the login sheet: nothing to report.
         } catch let error as SpotifyError {
@@ -97,11 +117,14 @@ final class AppModel {
         }
     }
 
+    /// Sends what's still waiting, then removes the login and everything read from Spotify.
     func logOut() async {
+        await env.sync.flushAndWait(timeout: 10)
         await env.tokens?.logout()
         env.player.deactivate()
         env.sync.resetCaches()
-        env.store.update { $0.user = nil }
+        env.store.update { $0 = PersistedState() }
+        ArtworkCache.shared.removeAll()
         sessionExpired = false
         route = .loggedOut
     }
@@ -116,6 +139,7 @@ final class AppModel {
         switch phase {
         case .active:
             env.player.appDidBecomeActive()
+            env.sync.resetCaches()
             env.sync.poke()
         case .background:
             env.player.appDidEnterBackground()

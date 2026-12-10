@@ -1,15 +1,16 @@
 import SongSortCore
 import SwiftUI
 
+/// A sorter to present full screen.
+struct SorterRoute: Identifiable {
+    let id = UUID()
+    let session: SortSession
+}
+
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @State private var sorter: SorterRoute?
     @State private var confirmStartOver = false
-
-    private struct SorterRoute: Identifiable {
-        let id = UUID()
-        let session: SortSession
-    }
 
     private var ledger: SortLedger? { app.env.store.state.ledger(for: .likedSongs) }
 
@@ -35,10 +36,18 @@ struct HomeView: View {
                 }
 
                 Section {
-                    ComingSoonRow(title: "Sort a playlist", icon: "music.note.list", caption: "Coming in Phase 2")
-                    ComingSoonRow(title: "Discover", icon: "sparkles", caption: "Phase 3: choose an option in PLAN.md first")
+                    NavigationLink {
+                        PlaylistPickerView()
+                    } label: {
+                        MenuRow(title: "Sort a playlist", icon: "music.note.list", caption: "Your own and collaborative playlists")
+                    }
+                    NavigationLink {
+                        DiscoverView()
+                    } label: {
+                        MenuRow(title: "Discover", icon: "sparkles", caption: "New songs that fit your taste")
+                    }
                 } header: {
-                    Text("Next")
+                    Text("More")
                 }
 
                 Section {
@@ -67,7 +76,7 @@ struct HomeView: View {
             .animation(.default, value: app.needsLogin)
         }
         .fullScreenCover(item: $sorter) { route in
-            SorterView(session: route.session, player: app.env.player, sync: app.env.sync)
+            SorterView(session: route.session, player: app.env.player, sync: app.env.sync, highlights: app.env.highlights)
         }
         .confirmationDialog("Start over with Liked Songs?", isPresented: $confirmStartOver, titleVisibility: .visible) {
             Button("Start over", role: .destructive) {
@@ -100,8 +109,7 @@ struct HomeView: View {
     }
 
     private func openSorter() {
-        let session = SortSession(source: .likedSongs, api: app.env.api, store: app.env.store, sync: app.env.sync)
-        sorter = SorterRoute(session: session)
+        sorter = SorterRoute(session: app.makeSession(for: .likedSongs))
     }
 }
 
@@ -157,7 +165,7 @@ private struct LikedSongsRow: View {
     }
 }
 
-private struct ComingSoonRow: View {
+struct MenuRow: View {
     let title: String
     let icon: String
     let caption: String
@@ -167,10 +175,10 @@ private struct ComingSoonRow: View {
             Image(systemName: icon)
                 .font(.title3)
                 .frame(width: 54, height: 40)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.secondary)
-                Text(caption).font(.caption).foregroundStyle(.tertiary)
+                Text(title)
+                Text(caption).font(.caption).foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .combine)

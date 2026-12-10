@@ -10,6 +10,7 @@ struct AppEnvironment {
     let store: StateStore
     let sync: SyncEngine
     let player: any MusicPlayer
+    let highlights: Highlights
     let network: NetworkMonitor
     /// Extra setup run once at launch (demo mode uses it to simulate failures).
     var prepare: (() async -> Void)?
@@ -30,6 +31,11 @@ struct AppEnvironment {
         let store = StateStore(persistence: JSONFileStatePersistence(fileURL: stateFileURL(named: "state.json")))
         let sync = SyncEngine(store: store, api: api)
         let player = SpotifyRemotePlayer(configuration: configuration, accessToken: { try await tokens.accessToken() })
+        #if PERSONAL_BEST_PART
+        let highlights = Highlights(source: PersonalHighlightSource())
+        #else
+        let highlights = Highlights()
+        #endif
         return AppEnvironment(
             isDemo: false,
             configuration: configuration,
@@ -38,6 +44,7 @@ struct AppEnvironment {
             store: store,
             sync: sync,
             player: player,
+            highlights: highlights,
             network: NetworkMonitor()
         )
     }

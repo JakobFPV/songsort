@@ -60,7 +60,7 @@ public enum QueueBuilder {
     }
 }
 
-/// Loads every page of a source, a few pages at a time, and returns the songs in Spotify's order.
+/// Loads every page of a source, a few pages at a time, in Spotify's order.
 public enum LibraryLoader {
     public static func loadAll(
         pageSize: Int = SpotifyLimits.savedTracksPage,
@@ -68,15 +68,25 @@ public enum LibraryLoader {
         fetchPage: @escaping @Sendable (_ offset: Int, _ limit: Int) async throws -> Page<Track>,
         progress: @escaping @Sendable (_ loaded: Int, _ total: Int) async -> Void = { _, _ in }
     ) async throws -> [Track] {
+        dedupe(try await loadPages(pageSize: pageSize, maxConcurrentRequests: maxConcurrentRequests, fetchPage: fetchPage, progress: progress))
+    }
+
+    /// Every item of every page, duplicates included.
+    public static func loadPages<Item: Sendable>(
+        pageSize: Int,
+        maxConcurrentRequests: Int = 4,
+        fetchPage: @escaping @Sendable (_ offset: Int, _ limit: Int) async throws -> Page<Item>,
+        progress: @escaping @Sendable (_ loaded: Int, _ total: Int) async -> Void = { _, _ in }
+    ) async throws -> [Item] {
         let first = try await fetchPage(0, pageSize)
         await progress(min(first.rawCount, first.total), first.total)
-        guard first.hasMore else { return dedupe(first.items) }
+        guard first.hasMore else { return first.items }
 
         let offsets = Array(stride(from: first.offset + first.rawCount, to: first.total, by: pageSize))
-        var pages: [Int: [Track]] = [first.offset: first.items]
+        var pages: [Int: [Item]] = [first.offset: first.items]
         var loaded = first.rawCount
 
-        try await withThrowingTaskGroup(of: (Int, Page<Track>).self) { group in
+        try await withThrowingTaskGroup(of: (Int, Page<Item>).self) { group in
             var nextIndex = 0
             func addNext() {
                 guard nextIndex < offsets.count else { return }
@@ -93,8 +103,7 @@ public enum LibraryLoader {
             }
         }
 
-        let ordered = pages.keys.sorted().flatMap { pages[$0] ?? [] }
-        return dedupe(ordered)
+        return pages.keys.sorted().flatMap { pages[$0] ?? [] }
     }
 
     /// The library can change while it loads, which shifts pages; keep the first copy of each song.

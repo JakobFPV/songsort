@@ -67,12 +67,16 @@ extension AppEnvironment {
             store: store,
             sync: SyncEngine(store: store, api: api),
             player: DemoPlayer(startState: options.player),
+            highlights: Highlights(),
             network: NetworkMonitor()
         )
         let offline = options.offline
         let writeError = options.writeError
-        if offline != nil || writeError != nil {
-            environment.prepare = {
+        let tracks = options.tracks
+        environment.prepare = {
+                await api.setDiscoverCatalog(DemoLibrary.discover)
+                await api.addPlaylist(name: "Road Trip", uris: tracks.dropFirst(4).prefix(9).map(\.uri))
+                await api.addPlaylist(name: "Late Night", uris: tracks.dropFirst(14).prefix(6).map(\.uri))
                 if let offline {
                     var operations: [InMemorySpotifyAPI.Operation] = [
                         .currentUser, .myPlaylists, .playlistItems, .createPlaylist,
@@ -86,7 +90,6 @@ extension AppEnvironment {
                 if let writeError {
                     await api.failNext(.addToPlaylist, with: writeError, times: 10_000)
                 }
-            }
         }
         return environment
     }
@@ -94,6 +97,34 @@ extension AppEnvironment {
 
 /// Fictional songs for the demo.
 enum DemoLibrary {
+    /// Two familiar artists with unheard albums, and made-up newcomers for search.
+    static var discover: InMemorySpotifyAPI.DiscoverCatalog {
+        func song(_ id: String, _ name: String, _ artist: String, _ album: String, _ seconds: Int) -> Track {
+            Track(id: id, name: name, artists: [artist], album: album, releaseYear: 2019, durationMs: seconds * 1000)
+        }
+        let familiar = [
+            ("marlow", "Marlow Rivers", ["indie rock", "indie"], ["Harbour Songs", "Second Light", "Tin Roof"]),
+            ("lumen", "Lumen Drive", ["electronic", "pop"], ["Afterlight", "Signal Hill", "Overpass"]),
+        ]
+        var catalog = InMemorySpotifyAPI.DiscoverCatalog()
+        for (id, name, genres, albums) in familiar {
+            catalog.topArtists.append(Artist(id: id, name: name, genres: genres))
+            catalog.albums[id] = albums.enumerated().map { Album(id: "\(id)\($0.offset)", name: $0.element, releaseYear: 2023 - $0.offset) }
+            for (index, album) in albums.enumerated() {
+                catalog.albumTracks["\(id)\(index)"] = [song("\(id)-\(index)", "\(album) Intro", name, album, 190 + index * 17)]
+            }
+        }
+        let titles = ["Open Water", "Paper Moon Motel", "Northern Line", "Sugar Static", "Quiet Engines", "Amber Hours", "Low Orbit", "Salt and Signal"]
+        let artists = ["The Hollow Pines", "Cassette Weather", "June Okafor", "Mirador"]
+        let genres = ["indie", "indie rock", "electronic", "pop", "rock"]
+        for (g, genre) in genres.enumerated() {
+            catalog.genreTracks[genre] = titles.enumerated().map { index, title in
+                song("new-\(g)-\(index)", title, artists[(index + g) % artists.count], "\(title) EP", 180 + index * 13)
+            }
+        }
+        return catalog
+    }
+
     static let tracks: [Track] = [
         ("Paper Lanterns", ["Marlow Rivers"], "Night Market", 2019, 214),
         ("Coastline Static", ["Velvet Static"], "Low Tide Radio", 2016, 248),

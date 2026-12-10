@@ -34,8 +34,8 @@ public struct Track: Codable, Hashable, Sendable, Identifiable {
     /// "Artist A, Artist B"
     public var artistLine: String { artists.joined(separator: ", ") }
 
-    /// Where playback starts: the middle of the song.
-    public var middleMs: Int { max(0, durationMs / 2) }
+    /// Where to start when the chorus is unknown: 30 % in, about where a first chorus usually is.
+    public var estimatedHighlightMs: Int { max(0, min(durationMs * 3 / 10, durationMs - 30_000)) }
 
     public static func uri(forID id: String) -> String { "spotify:track:\(id)" }
 
