@@ -28,7 +28,10 @@ struct SorterView: View {
         }
         .onChange(of: model.session.exhaustedGenres) { old, new in
             let ranOut = new.filter { !old.contains($0) }
-            if !ranOut.isEmpty { model.showToast("No more good matches for \(ranOut.joined(separator: ", "))") }
+            // Once every genre is used up, the end screen says so instead.
+            if !ranOut.isEmpty, new.count < app.env.store.state.discoverGenres.count {
+                model.showToast("No more good matches for \(ranOut.joined(separator: ", "))")
+            }
         }
         .onDisappear { model.disappear() }
         .sensoryFeedback(.impact(weight: .medium), trigger: model.decisionCount)

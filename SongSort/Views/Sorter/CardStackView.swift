@@ -156,26 +156,28 @@ struct TrackCardView: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 HStack {
-                    Button {
-                        if let url = SpotifyLinks.track(track) { openURL(url) }
-                    } label: {
-                        Label("OPEN SPOTIFY", systemImage: "arrow.up.right")
-                            .font(.caption.weight(.bold))
-                            .lineLimit(1)
-                            .fixedSize()
-                            .frame(minHeight: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    Spacer()
-                    // One stamp at a time, beside the link so it never covers the cover.
-                    ZStack {
+                    // Each stamp sits on the side that stays on screen while the card is dragged.
+                    ZStack(alignment: .leading) {
+                        Button {
+                            if let url = SpotifyLinks.track(track) { openURL(url) }
+                        } label: {
+                            Label("OPEN SPOTIFY", systemImage: "arrow.up.right")
+                                .font(.caption.weight(.bold))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .frame(minHeight: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .opacity(Double(1 - max(0, stamp)))
                         StampLabel(text: "KEEP", color: .green)
                             .opacity(Double(max(0, stamp)))
-                        StampLabel(text: "REJECT", color: .red)
-                            .opacity(Double(max(0, -stamp)))
+                            .accessibilityHidden(true)
                     }
-                    .accessibilityHidden(true)
+                    Spacer()
+                    StampLabel(text: "REJECT", color: .red)
+                        .opacity(Double(max(0, -stamp)))
+                        .accessibilityHidden(true)
                 }
                 .opacity(isFront ? 1 : 0)
             }
