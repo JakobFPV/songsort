@@ -67,7 +67,7 @@ struct HomeView: View {
             .animation(.default, value: app.needsLogin)
         }
         .fullScreenCover(item: $sorter) { route in
-            SorterView(session: route.session, player: app.env.player, sync: app.env.sync)
+            SorterView(session: route.session, player: app.env.player, sync: app.env.sync, highlights: app.env.highlights)
         }
         .confirmationDialog("Start over with Liked Songs?", isPresented: $confirmStartOver, titleVisibility: .visible) {
             Button("Start over", role: .destructive) {

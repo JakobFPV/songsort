@@ -1,7 +1,7 @@
 import SongSortCore
 import SwiftUI
 
-/// Progress bar plus play/pause, "from the middle" and "+15 s", or what to do when Spotify isn't ready.
+/// Progress bar plus play/pause, "best part" and "+15 s", or what to do when Spotify isn't ready.
 struct PlaybackControlsView: View {
     let model: SorterModel
     @Environment(\.openURL) private var openURL
@@ -64,12 +64,13 @@ struct PlaybackControlsView: View {
                 ScrubBar(
                     positionMs: position(at: context.date),
                     durationMs: model.session.current?.durationMs ?? 0,
+                    markMs: model.session.current.map(model.highlights.startMs) ?? 0,
                     onSeek: { model.seek(fraction: $0) }
                 )
             }
             HStack(spacing: 44) {
-                ControlButton(systemImage: "gobackward", caption: "Middle") { model.replayFromMiddle() }
-                    .accessibilityLabel("Replay from the middle")
+                ControlButton(systemImage: "sparkles", caption: "Best part") { model.playBestPart() }
+                    .accessibilityLabel("Jump to the best part")
                 Button {
                     model.togglePause()
                 } label: {
@@ -103,7 +104,7 @@ struct PlaybackControlsView: View {
         if let state = model.player.state, state.trackURI == track.uri {
             return state.position(at: date)
         }
-        return track.middleMs
+        return model.highlights.startMs(for: track)
     }
 }
 
@@ -121,17 +122,18 @@ private struct ControlButton: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            .frame(width: 56, height: 52)
+            .frame(width: 60, height: 52)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
     }
 }
 
-/// Song progress with a tick at the middle. Drag anywhere on it to jump.
+/// Song progress with a tick at the best part. Drag anywhere on it to jump.
 struct ScrubBar: View {
     let positionMs: Int
     let durationMs: Int
+    let markMs: Int
     let onSeek: (Double) -> Void
     @State private var dragFraction: Double?
 
@@ -146,7 +148,7 @@ struct ScrubBar: View {
                     Rectangle()
                         .fill(Color.primary.opacity(0.35))
                         .frame(width: 2, height: 12)
-                        .offset(x: geometry.size.width / 2 - 1)
+                        .offset(x: geometry.size.width * Self.clamp(Double(markMs) / Double(max(durationMs, 1))) - 1)
                 }
                 .frame(height: dragFraction == nil ? 6 : 10)
                 .frame(maxHeight: .infinity)

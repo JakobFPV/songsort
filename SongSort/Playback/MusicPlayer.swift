@@ -43,7 +43,7 @@ protocol MusicPlayer: AnyObject {
     func togglePause()
     func seek(to positionMs: Int)
     /// Opens Spotify briefly to wake it up and authorize playback, then returns to SongSort.
-    func startSpotify(playing track: Track?)
+    func startSpotify(playing track: Track?, from positionMs: Int)
     /// Handles the redirect back from the Spotify app. Returns false if the URL isn't for the player.
     func handle(url: URL) -> Bool
     func appDidBecomeActive()

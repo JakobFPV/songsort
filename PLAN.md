@@ -1,6 +1,6 @@
 # SongSort — Plan
 
-A personal iPhone app that works like Tinder for your Spotify library. It shows one song at a time, plays it from about the middle in the Spotify app, and you swipe right to keep or left to reject.
+A personal iPhone app for swiping through your Spotify library. It shows one song at a time, plays it from its best part in the Spotify app, and you swipe right to keep or left to reject.
 
 **Status:** Phase 1 — **complete** (built, 102 tests passing, Simulator walkthrough done; the 📱 items wait for your iPhone checklist in the README) · Phase 2 — not started · Phase 3 — waiting for your Discover decision (§4)
 
@@ -67,8 +67,8 @@ Sources: [Nov 2024 Web API changes](https://developer.spotify.com/blog/2024-11-2
 
 ### 3.2 The swipe card and playback
 - The card shows cover art (unmodified, as Spotify's policy requires), title, all artists, album, release year (from `release_date`) and length (m:ss).
-- When a card becomes current, the app sends App Remote `play(uri)` and then immediately `seek(duration / 2)`. The next two cards are already rendered behind the current one, and their cover art is prefetched, so there's never a loading screen between cards. Spotify writes happen in the background (§3.4).
-- Controls: play/pause, **↺ from the middle**, **+15 s**, and a draggable progress bar. Position comes from App Remote player-state events and is interpolated between them.
+- When a card becomes current, the app sends App Remote `play(uri)` and then seeks 30 % into the song, about where a first chorus usually is. The next two cards are already rendered behind the current one, and their cover art is prefetched, so there's never a loading screen between cards. Spotify writes happen in the background (§3.4).
+- Controls: play/pause, **✨ best part**, **+15 s**, and a draggable progress bar. Position comes from App Remote player-state events and is interpolated between them.
 - Connection: when the sorter opens, the app connects silently if Spotify is already running. If it isn't, the card shows **"▶ Start playback"**. Tapping it calls `authorizeAndPlayURI`, which opens Spotify for a moment and returns automatically. After that, every new card plays on its own. Leaving the sorter pauses playback.
 - If a song doesn't start within a few seconds (unavailable in your country, Spotify offline, another device took over), the card says so. You can still keep or reject it.
 
@@ -161,11 +161,11 @@ Legend: `[x]` = verified, `[ ]` = not yet. P1/P2/P3 = phase. "📱" = can only b
 
 ### Swipe card
 - [x] P1 Card shows cover art, title, artist(s), album, release year, track length *(S; artwork and year decoding T)*
-- [ ] P1 The song starts on its own at about the middle (±5 s) when the card appears 📱 *(S with the simulated player; real App Remote, checklist 4)*
+- [ ] P1 The song starts on its own at its best part when the card appears 📱 *(S with the simulated player; real App Remote, checklist 4)*
 - [x] P1 Swipe right or tap Keep keeps. Swipe left or tap Reject rejects. A short drag snaps back *(S)*
 - [ ] P1 The next card appears instantly (no spinner) and its song starts within about 1 s on a normal connection 📱 *(no spinner S; timing, checklist 5)*
 - [x] P1 Undo brings back the last card and reverses its Spotify changes; repeated undo goes further back *(T + S)*
-- [ ] P1 Pause/resume, replay from the middle, +15 s and the draggable progress bar work 📱 *(all S with the simulated player; checklist 9)*
+- [ ] P1 Pause/resume, jump to the best part, +15 s and the draggable progress bar work 📱 *(all S with the simulated player; checklist 9)*
 - [x] P1 Counter shows "n / total", e.g. "37 / 412" *(T + S)*
 
 ### Sort Liked Songs
@@ -218,7 +218,7 @@ Legend: `[x]` = verified, `[ ]` = not yet. P1/P2/P3 = phase. "📱" = can only b
 ## 8. Verification
 - **Automated** (`swift test` in `SongSortCore`): everything in §6 "Engineering".
 - **Simulator:** build the app, run it in normal mode (login screen and config states) and demo mode (Home, sorter, swipes, undo, counter, resume after relaunch, start over, empty library, done screen, error banners).
-- **iPhone checklist** (README): login, auto-play near the middle, keep/reject, the "Rejected – Liked Songs" playlist in Spotify, undo, quit and resume, offline behaviour.
+- **iPhone checklist** (README): login, auto-play at the best part, keep/reject, the "Rejected – Liked Songs" playlist in Spotify, undo, quit and resume, offline behaviour.
 
 ### Phase 1 results (16 Nov 2026)
 - `swift test` in `SongSortCore`: **102 tests in 10 suites pass**. The same suite passes on the iOS 27.2 Simulator (`xcodebuild test -scheme SongSortCore`).
@@ -226,7 +226,7 @@ Legend: `[x]` = verified, `[ ]` = not yet. P1/P2/P3 = phase. "📱" = can only b
 - Simulator walkthrough (iPhone 17 / iOS 27.2, dark mode; iPhone SE / iOS 18, light mode):
   - Login screen with missing Client ID
   - Home: not started, in progress ("9 of 36 sorted · 4 rejected", "Resume · 10 / 36"), and after Start over
-  - Sorter: card, auto-play from the middle (simulated), swipe and tap keep/reject, short-drag snap-back, undo (including an already-synced reject), order menu, scrubbing, Middle, +15 s, pause
+  - Sorter: card, auto-play from the best part (simulated), swipe and tap keep/reject, short-drag snap-back, undo (including an already-synced reject), order menu, scrubbing, Best part, +15 s, pause
   - Resume after quitting; Start over with confirmation; Settings; "All 3 songs sorted"; "Nothing to sort"
   - Error messages: Spotify not running, Spotify not installed, offline (banner and failed load), login expired, quota reached, failed write with Retry
 - Notes:

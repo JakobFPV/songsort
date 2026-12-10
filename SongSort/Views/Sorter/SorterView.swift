@@ -10,8 +10,8 @@ struct SorterView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @Environment(AppModel.self) private var app
 
-    init(session: SortSession, player: any MusicPlayer, sync: SyncEngine) {
-        _model = State(initialValue: SorterModel(session: session, player: player, sync: sync))
+    init(session: SortSession, player: any MusicPlayer, sync: SyncEngine, highlights: Highlights) {
+        _model = State(initialValue: SorterModel(session: session, player: player, sync: sync, highlights: highlights))
     }
 
     var body: some View {

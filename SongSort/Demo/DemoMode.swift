@@ -67,6 +67,7 @@ extension AppEnvironment {
             store: store,
             sync: SyncEngine(store: store, api: api),
             player: DemoPlayer(startState: options.player),
+            highlights: Highlights(),
             network: NetworkMonitor()
         )
         let offline = options.offline

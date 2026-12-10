@@ -63,11 +63,11 @@ final class DemoPlayer: MusicPlayer {
         self.state = PlaybackState(trackURI: state.trackURI, durationMs: state.durationMs, positionMs: positionMs, isPaused: state.isPaused, updatedAt: Date())
     }
 
-    func startSpotify(playing track: Track?) {
+    func startSpotify(playing track: Track?, from positionMs: Int) {
         guard startState != .notInstalled else { return }
         started = true
         connection = .connected
-        if let track { play(track, from: track.middleMs) }
+        if let track { play(track, from: positionMs) }
     }
 
     func handle(url: URL) -> Bool { false }
