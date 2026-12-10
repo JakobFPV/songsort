@@ -15,7 +15,8 @@ struct CardStackView: View {
                         track: track,
                         availableSize: geometry.size,
                         reason: model.session.reasons[track.id],
-                        stamp: isTop ? stamp(width: geometry.size.width) : 0
+                        stamp: isTop ? stamp(width: geometry.size.width) : 0,
+                        isFront: isTop
                     )
                     .scaleEffect(1 - CGFloat(index) * 0.05, anchor: .bottom)
                     .offset(y: CGFloat(index) * 13)
@@ -119,6 +120,8 @@ struct TrackCardView: View {
     var reason: String?
     /// -1 … 1: how strongly to show the REJECT (negative) or KEEP (positive) stamp.
     var stamp: CGFloat = 0
+    /// Cards underneath only peek out, so their bottom row stays hidden.
+    var isFront = true
     @Environment(\.openURL) private var openURL
 
     private let inset: CGFloat = 12
@@ -158,6 +161,8 @@ struct TrackCardView: View {
                     } label: {
                         Label("OPEN SPOTIFY", systemImage: "arrow.up.right")
                             .font(.caption.weight(.bold))
+                            .lineLimit(1)
+                            .fixedSize()
                             .frame(minHeight: 28)
                             .contentShape(Rectangle())
                     }
@@ -172,6 +177,7 @@ struct TrackCardView: View {
                     }
                     .accessibilityHidden(true)
                 }
+                .opacity(isFront ? 1 : 0)
             }
             .padding(.horizontal, inset + 4)
             .padding(.vertical, 10)
