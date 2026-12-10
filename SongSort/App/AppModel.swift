@@ -92,7 +92,14 @@ final class AppModel {
             env.sync.stop()
             defer { env.sync.start() }
             try await tokens.completeLogin(callbackURL: callbackURL, request: request)
-            let user = try await env.api.currentUser()
+            let user: SpotifyUser
+            do {
+                user = try await env.api.currentUser()
+            } catch {
+                // Without knowing whose account this is, don't keep the login.
+                await tokens.logout()
+                throw error
+            }
             if let previousUserID, previousUserID != user.id {
                 env.store.update { $0 = PersistedState() }
                 env.sync.resetCaches()

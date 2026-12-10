@@ -151,8 +151,9 @@ public final class SortSession {
                 phase = .sorting
             }
         } catch {
-            // With songs still on screen, try again after the next swipe.
-            if queue.isEmpty {
+            // A search replaced by a newer one doesn't matter; with songs still on screen,
+            // try again after the next swipe.
+            if discover === self.discover, queue.isEmpty {
                 phase = .failed((error as? SpotifyError) ?? .invalidResponse(error.localizedDescription))
             }
         }

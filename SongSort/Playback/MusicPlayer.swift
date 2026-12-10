@@ -51,6 +51,8 @@ protocol MusicPlayer: AnyObject {
 }
 
 enum SpotifyLinks {
+    /// SongSort's privacy policy and terms of use.
+    static let privacy = URL(string: "https://github.com/JakobFPV/songsort/blob/main/PRIVACY.md")!
     /// Spotify's App Store page (used when the app isn't installed).
     static let appStore = URL(string: "https://apps.apple.com/app/id324684580")!
 

@@ -52,6 +52,9 @@ struct LoginView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+            Link("By logging in you accept the privacy policy and terms", destination: SpotifyLinks.privacy)
+                .font(.footnote)
+                .multilineTextAlignment(.center)
         }
         .padding(24)
     }

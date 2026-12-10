@@ -54,7 +54,10 @@ struct SettingsView: View {
             .font(.footnote)
 
             Section {
+                Link("Privacy policy and terms", destination: SpotifyLinks.privacy)
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
+            } footer: {
+                Text("Music and cover art come from Spotify. SongSort isn't made or endorsed by Spotify.")
             }
         }
         .navigationTitle("Settings")
@@ -62,7 +65,7 @@ struct SettingsView: View {
         .confirmationDialog("Log out of Spotify?", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("Log out", role: .destructive) { Task { await app.logOut() } }
         } message: {
-            Text("SongSort removes your login, your sorting progress and everything it read from Spotify from this phone. Your Spotify library isn't touched.")
+            Text("SongSort sends any waiting changes, then removes your login, your sorting progress and everything it read from Spotify from this phone. Changes that can't be sent right now are dropped.")
         }
         .confirmationDialog("Start over with Liked Songs?", isPresented: $confirmStartOver, titleVisibility: .visible) {
             Button("Start over", role: .destructive) {
