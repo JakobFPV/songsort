@@ -21,6 +21,9 @@ public final class SortSession {
     public private(set) var phase: Phase = .idle
     /// Songs still to sort; the first one is on screen.
     public private(set) var queue: [Track] = []
+    /// Discover only: why each song is offered, and the genres that have run out.
+    public private(set) var reasons: [String: String] = [:]
+    public private(set) var exhaustedGenres: [String] = []
 
     @ObservationIgnored private let api: SpotifyAPI
     @ObservationIgnored private let store: StateStore
@@ -30,6 +33,10 @@ public final class SortSession {
     @ObservationIgnored private var sourceTracks: [Track] = []
     /// A playlist's items in order (nil for ones without a URI), updated as songs are rejected.
     @ObservationIgnored private var playlistOrder: [String?] = []
+    @ObservationIgnored private var discover: DiscoverEngine?
+    @ObservationIgnored private var refill: Task<Void, Never>?
+    /// Fetch more Discover songs when this few are left.
+    static let refillThreshold = 4
 
     public init(
         source: SortSource,
@@ -62,7 +69,11 @@ public final class SortSession {
     /// Number of the song on screen (or the total when everything is sorted).
     public var position: Int { queue.isEmpty ? sortedCount : sortedCount + 1 }
     /// "37 / 412"
-    public var counterText: String { "\(position) / \(total)" }
+    /// Discover has no end to count towards.
+    public var counterText: String {
+        guard source == .discover else { return "\(position) / \(total)" }
+        return queue.isEmpty ? "\(sortedCount) swiped" : "Song \(sortedCount + 1)"
+    }
     public var canUndo: Bool { ledger.lastUndoable != nil }
     public var order: QueueOrder { ledger.order }
 
@@ -71,6 +82,10 @@ public final class SortSession {
     public func load() async {
         phase = .loading(loaded: 0, total: 0)
         store.update { $0.sourceNames[source.key] = source.displayName }
+        if source == .discover {
+            await startDiscover()
+            return
+        }
         do {
             try await fetchSource()
             rebuildQueue()
@@ -102,7 +117,58 @@ public final class SortSession {
             let leaving = store.state.outbox.urisPendingRemoval(from: source)
             playlistOrder = entries.map(\.uri).filter { uri in uri.map { !leaving.contains($0) } ?? true }
             sourceTracks = LibraryLoader.dedupe(entries.compactMap(\.track))
+        case .discover:
+            break
         }
+    }
+
+    // MARK: - Discover
+
+    private func startDiscover() async {
+        refill?.cancel()
+        queue = []
+        exhaustedGenres = []
+        // Never offer what was already decided here, or rejected anywhere else.
+        let rejected = store.state.ledgers.values.flatMap { $0.records.filter { $0.decision == .reject }.map(\.trackID) }
+        discover = DiscoverEngine(api: api, genres: store.state.discoverGenres, excluding: ledger.sortedIDs.union(rejected))
+        await fetchMore()
+    }
+
+    private func fetchMore() async {
+        guard let discover else { return }
+        do {
+            let batch = try await discover.next()
+            guard discover === self.discover else { return }
+            let known = Set(queue.map(\.id)).union(ledger.sortedIDs)
+            for suggestion in batch where !known.contains(suggestion.track.id) {
+                reasons[suggestion.track.id] = suggestion.reason
+                queue.append(suggestion.track)
+            }
+            exhaustedGenres = discover.exhaustedGenres
+            if queue.isEmpty {
+                phase = sortedCount == 0 ? .empty : .finished
+            } else {
+                phase = .sorting
+            }
+        } catch {
+            // With songs still on screen, try again after the next swipe.
+            if queue.isEmpty {
+                phase = .failed((error as? SpotifyError) ?? .invalidResponse(error.localizedDescription))
+            }
+        }
+    }
+
+    private func refillIfLow() {
+        guard source == .discover, queue.count <= Self.refillThreshold, refill == nil, discover?.isExhausted == false else { return }
+        refill = Task {
+            await fetchMore()
+            refill = nil
+        }
+    }
+
+    /// Waits for a running refill (tests).
+    func waitForRefill() async {
+        await refill?.value
     }
 
     private func updateLoadingProgress(loaded: Int, total: Int) {
@@ -157,7 +223,9 @@ public final class SortSession {
             playlistOrder.removeAll { $0 == track.uri }
         }
         let record = DecisionRecord(track: track, decision: decision, date: date, positions: positions)
-        let ops = decision == .reject ? source.rejectOps(for: track, positions: positions) : []
+        let ops = decision == .reject
+            ? source.rejectOps(for: track, positions: positions)
+            : source.keepOps(for: track, playlistID: store.state.discoverPlaylistID)
         let key = source.key
         let hold = self.hold
         queue.removeFirst()
@@ -171,7 +239,12 @@ public final class SortSession {
                 state.outbox.enqueue(ops, decisionID: record.id, now: date, hold: hold)
             }
         }
-        refreshPhase()
+        refillIfLow()
+        if source == .discover, queue.isEmpty, refill != nil {
+            phase = .loading(loaded: 0, total: 0)
+        } else {
+            refreshPhase()
+        }
         if !ops.isEmpty { sync?.poke() }
         return record
     }
@@ -184,9 +257,8 @@ public final class SortSession {
         let key = source.key
         store.update { state in
             _ = state.ledgers[key]?.popLastUndoable()
-            if record.decision == .reject {
-                state.outbox.undo(decisionID: record.id, now: date)
-            }
+            // A no-op for a decision that changed nothing in Spotify.
+            state.outbox.undo(decisionID: record.id, now: date)
         }
         for position in (record.positions ?? []).sorted() {
             playlistOrder.insert(track.uri, at: min(position, playlistOrder.count))
@@ -198,7 +270,7 @@ public final class SortSession {
         }
         phase = .sorting
         rememberTotal()
-        if record.decision == .reject { sync?.poke() }
+        sync?.poke()
         return record
     }
 
@@ -219,6 +291,7 @@ public final class SortSession {
                 state.ledgers[key]?.shuffleSeed = .random(in: .min ... .max)
             }
         }
+        guard source != .discover else { return }
         switch phase {
         case .sorting, .finished, .empty:
             rebuildQueue()

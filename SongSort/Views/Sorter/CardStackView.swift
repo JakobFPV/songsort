@@ -14,6 +14,7 @@ struct CardStackView: View {
                     TrackCardView(
                         track: track,
                         availableSize: geometry.size,
+                        reason: model.session.reasons[track.id],
                         stamp: isTop ? stamp(width: geometry.size.width) : 0
                     )
                     .scaleEffect(1 - CGFloat(index) * 0.05, anchor: .bottom)
@@ -27,7 +28,7 @@ struct CardStackView: View {
                     .accessibilityAction(named: "Reject") { if isTop { model.decide(.reject) } }
                 }
                 ForEach(model.flyingCards) { card in
-                    FlyingCardView(card: card, availableSize: geometry.size) {
+                    FlyingCardView(card: card, availableSize: geometry.size, reason: model.session.reasons[card.track.id]) {
                         model.flyingCardFinished(card.id)
                     }
                     .zIndex(20)
@@ -79,18 +80,20 @@ struct CardStackView: View {
 struct FlyingCardView: View {
     let card: SorterModel.FlyingCard
     let availableSize: CGSize
+    let reason: String?
     let onFinish: () -> Void
     @State private var offset: CGSize
 
-    init(card: SorterModel.FlyingCard, availableSize: CGSize, onFinish: @escaping () -> Void) {
+    init(card: SorterModel.FlyingCard, availableSize: CGSize, reason: String?, onFinish: @escaping () -> Void) {
         self.card = card
         self.availableSize = availableSize
+        self.reason = reason
         self.onFinish = onFinish
         _offset = State(initialValue: card.startOffset)
     }
 
     var body: some View {
-        TrackCardView(track: card.track, availableSize: availableSize, stamp: card.decision == .keep ? 1 : -1)
+        TrackCardView(track: card.track, availableSize: availableSize, reason: reason, stamp: card.decision == .keep ? 1 : -1)
             .offset(offset)
             .rotationEffect(.degrees(Double(offset.width / 22)), anchor: .bottom)
             .allowsHitTesting(false)
@@ -106,37 +109,39 @@ struct FlyingCardView: View {
     }
 }
 
-/// The swipe card: cover art, title, artists, album · year · length.
+/// The swipe card: cover art, title, artists, album · year · length, and a link to the song in Spotify.
+///
+/// Spotify's design rules: the cover is shown whole, with small corners and nothing on top of it.
 struct TrackCardView: View {
     let track: Track
     let availableSize: CGSize
+    /// Why Discover offers this song.
+    var reason: String?
     /// -1 … 1: how strongly to show the REJECT (negative) or KEEP (positive) stamp.
     var stamp: CGFloat = 0
+    @Environment(\.openURL) private var openURL
 
-    private let textHeight: CGFloat = 104
+    private let inset: CGFloat = 12
 
     var body: some View {
+        let textHeight: CGFloat = reason == nil ? 130 : 148
         // Leave room below the card for the next two cards to peek out.
-        let side = max(140, min(availableSize.width, availableSize.height - textHeight - 30))
+        let side = max(140, min(availableSize.width - inset * 2, availableSize.height - textHeight - inset - 30))
         VStack(alignment: .leading, spacing: 0) {
             ArtworkView(track: track)
                 .frame(width: side, height: side)
-                .overlay(alignment: .topLeading) {
-                    StampLabel(text: "KEEP", color: .green)
-                        .rotationEffect(.degrees(-14))
-                        .padding(18)
-                        .opacity(Double(max(0, stamp)))
-                }
-                .overlay(alignment: .topTrailing) {
-                    StampLabel(text: "REJECT", color: .red)
-                        .rotationEffect(.degrees(14))
-                        .padding(18)
-                        .opacity(Double(max(0, -stamp)))
-                }
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .padding([.horizontal, .top], inset)
             VStack(alignment: .leading, spacing: 3) {
+                if let reason {
+                    Text(reason)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .lineLimit(1)
+                }
                 Text(track.name)
                     .font(.title3.weight(.bold))
-                    .lineLimit(2)
+                    .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text(track.artistLine.isEmpty ? "Unknown artist" : track.artistLine)
                     .font(.body.weight(.medium))
@@ -146,17 +151,41 @@ struct TrackCardView: View {
                     .font(.subheadline)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
+                Spacer(minLength: 0)
+                HStack {
+                    Button {
+                        if let url = SpotifyLinks.track(track) { openURL(url) }
+                    } label: {
+                        Label("OPEN SPOTIFY", systemImage: "arrow.up.right")
+                            .font(.caption.weight(.bold))
+                            .frame(minHeight: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    // One stamp at a time, beside the link so it never covers the cover.
+                    ZStack {
+                        StampLabel(text: "KEEP", color: .green)
+                            .opacity(Double(max(0, stamp)))
+                        StampLabel(text: "REJECT", color: .red)
+                            .opacity(Double(max(0, -stamp)))
+                    }
+                    .accessibilityHidden(true)
+                }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(width: side, height: textHeight, alignment: .topLeading)
+            .padding(.horizontal, inset + 4)
+            .padding(.vertical, 10)
+            .frame(width: side + inset * 2, height: textHeight, alignment: .topLeading)
         }
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .shadow(color: .black.opacity(0.14), radius: 14, y: 6)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(track.name), by \(track.artistLine). \(detailLine)")
+        .accessibilityLabel("\(reason.map { "\($0). " } ?? "")\(track.name), by \(track.artistLine). \(detailLine)")
         .accessibilityHint("Swipe right to keep, left to reject.")
+        .accessibilityAction(named: "Open in Spotify") {
+            if let url = SpotifyLinks.track(track) { openURL(url) }
+        }
     }
 
     /// "Album · 1997 · 4:05"
@@ -175,11 +204,11 @@ private struct StampLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 30, weight: .heavy, design: .rounded))
+            .font(.system(size: 20, weight: .heavy, design: .rounded))
             .foregroundStyle(color)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
-            .background(.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(color, lineWidth: 4))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 2)
+            .background(.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(color, lineWidth: 3))
     }
 }

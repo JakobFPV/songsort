@@ -14,6 +14,10 @@ public struct PersistedState: Codable, Sendable, Equatable {
     public var rejectedPlaylistIDs: [String: String] = [:]
     /// Source key → display name, used to name a new Rejected playlist.
     public var sourceNames: [String: String] = [:]
+    /// The genres last picked in Discover.
+    public var discoverGenres: [String] = []
+    /// Where Discover puts kept songs; nil = Liked Songs.
+    public var discoverPlaylistID: String?
 
     public init() {}
 
@@ -26,6 +30,8 @@ public struct PersistedState: Codable, Sendable, Equatable {
         outbox = try values.decodeIfPresent(Outbox.self, forKey: .outbox) ?? Outbox()
         rejectedPlaylistIDs = try values.decodeIfPresent([String: String].self, forKey: .rejectedPlaylistIDs) ?? [:]
         sourceNames = try values.decodeIfPresent([String: String].self, forKey: .sourceNames) ?? [:]
+        discoverGenres = try values.decodeIfPresent([String].self, forKey: .discoverGenres) ?? []
+        discoverPlaylistID = try values.decodeIfPresent(String.self, forKey: .discoverPlaylistID)
     }
 
     public func ledger(for source: SortSource) -> SortLedger? {

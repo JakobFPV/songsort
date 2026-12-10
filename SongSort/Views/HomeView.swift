@@ -41,7 +41,11 @@ struct HomeView: View {
                     } label: {
                         MenuRow(title: "Sort a playlist", icon: "music.note.list", caption: "Your own and collaborative playlists")
                     }
-                    MenuRow(title: "Discover", icon: "sparkles", caption: "New songs that fit your taste")
+                    NavigationLink {
+                        DiscoverView()
+                    } label: {
+                        MenuRow(title: "Discover", icon: "sparkles", caption: "New songs that fit your taste")
+                    }
                 } header: {
                     Text("More")
                 }

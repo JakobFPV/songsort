@@ -111,6 +111,53 @@ public final class SpotifyClient: SpotifyAPI {
         return try decode([Bool].self, from: data)
     }
 
+    public func topArtists() async throws -> [Artist] {
+        let query = [URLQueryItem(name: "limit", value: String(SpotifyLimits.topArtists)), URLQueryItem(name: "time_range", value: "medium_term")]
+        let data = try await perform(Endpoint(method: "GET", path: "me/top/artists", query: query))
+        return try decode(PagingDTO<ArtistDTO>.self, from: data).items.map {
+            Artist(id: $0.id, name: $0.name, genres: $0.genres ?? [])
+        }
+    }
+
+    public func searchTracks(genre: String, offset: Int) async throws -> Page<Track> {
+        let query = [
+            URLQueryItem(name: "q", value: "genre:\"\(genre.replacingOccurrences(of: "\"", with: ""))\""),
+            URLQueryItem(name: "type", value: "track"),
+        ] + Self.paging(offset, SpotifyLimits.searchPage)
+        let data = try await perform(Endpoint(method: "GET", path: "search", query: query))
+        let dto = try decode(SearchDTO.self, from: data).tracks
+        return Page(
+            items: dto.items.compactMap { $0?.makeTrack() },
+            rawCount: dto.items.count,
+            offset: dto.offset ?? offset,
+            total: dto.total
+        )
+    }
+
+    public func albums(artistID: String) async throws -> [Album] {
+        let query = [URLQueryItem(name: "include_groups", value: "album,single")] + Self.paging(0, SpotifyLimits.artistAlbumsPage)
+        let data = try await perform(Endpoint(method: "GET", path: "artists/\(artistID)/albums", query: query))
+        return try decode(PagingDTO<ArtistAlbumDTO>.self, from: data).items.map {
+            Album(
+                id: $0.id,
+                name: $0.name,
+                releaseYear: Track.releaseYear(from: $0.releaseDate),
+                artworkURL: AlbumDTO(name: $0.name, releaseDate: $0.releaseDate, images: $0.images).bestImageURL
+            )
+        }
+    }
+
+    public func albumTracks(_ album: Album) async throws -> [Track] {
+        let data = try await perform(Endpoint(method: "GET", path: "albums/\(album.id)/tracks", query: Self.paging(0, SpotifyLimits.albumTracksPage)))
+        // These tracks come without their album, so fill it in.
+        return try decode(PagingDTO<TrackDTO>.self, from: data).items.compactMap { $0.makeTrack() }.map {
+            Track(
+                id: $0.id, uri: $0.uri, name: $0.name, artists: $0.artists, album: album.name,
+                releaseYear: album.releaseYear, durationMs: $0.durationMs, artworkURL: album.artworkURL
+            )
+        }
+    }
+
     // MARK: - Plumbing
 
     struct Endpoint {

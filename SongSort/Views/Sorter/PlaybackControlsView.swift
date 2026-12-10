@@ -206,7 +206,7 @@ struct DecisionBar: View {
         HStack(spacing: 34) {
             RoundButton(systemImage: "xmark", tint: .red, diameter: 76) { model.decide(.reject) }
                 .accessibilityLabel("Reject")
-                .accessibilityHint("Moves the song to the Rejected playlist")
+                .accessibilityHint(model.session.source == .discover ? "Won't suggest this song again" : "Moves the song to the Rejected playlist")
             RoundButton(systemImage: "arrow.uturn.backward", tint: .gray, diameter: 52) {
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { model.undo() }
             }

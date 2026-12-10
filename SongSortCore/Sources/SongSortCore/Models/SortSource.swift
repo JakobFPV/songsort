@@ -4,12 +4,15 @@ import Foundation
 public enum SortSource: Codable, Hashable, Sendable {
     case likedSongs
     case playlist(id: String, name: String)
+    /// Songs you haven't saved: keep adds them, reject just remembers not to show them again.
+    case discover
 
     /// Stable storage key. Renaming a playlist does not change it.
     public var key: String {
         switch self {
         case .likedSongs: "liked"
         case .playlist(let id, _): "playlist:\(id)"
+        case .discover: "discover"
         }
     }
 
@@ -17,26 +20,36 @@ public enum SortSource: Codable, Hashable, Sendable {
         switch self {
         case .likedSongs: "Liked Songs"
         case .playlist(_, let name): name
+        case .discover: "Discover"
         }
     }
 
-    /// The write that takes a rejected song out of this source.
-    public func removalOp(for uri: String, positions: [Int]? = nil) -> WriteOp {
+    /// The write that takes a rejected song out of this source (Discover songs aren't in it).
+    public func removalOp(for uri: String, positions: [Int]? = nil) -> WriteOp? {
         switch self {
         case .likedSongs:
             WriteOp(kind: .removeFromLibrary, playlist: nil, uri: uri)
         case .playlist(let id, _):
             WriteOp(kind: .removeFromPlaylist, playlist: .id(id), uri: uri, positions: positions)
+        case .discover:
+            nil
         }
     }
 
     /// The writes for rejecting a song: first into the Rejected playlist, then out of the source.
     /// The order matters: if the first write fails, the second never runs, so a song can't get lost.
     public func rejectOps(for track: Track, positions: [Int]? = nil) -> [WriteOp] {
-        [
-            WriteOp(kind: .addToPlaylist, playlist: .rejected(sourceKey: key), uri: track.uri),
-            removalOp(for: track.uri, positions: positions),
-        ]
+        guard let removal = removalOp(for: track.uri, positions: positions) else { return [] }
+        return [WriteOp(kind: .addToPlaylist, playlist: .rejected(sourceKey: key), uri: track.uri), removal]
+    }
+
+    /// Keeping a Discover song saves it, to `playlistID` or to Liked Songs. Elsewhere keep changes nothing.
+    public func keepOps(for track: Track, playlistID: String?) -> [WriteOp] {
+        guard self == .discover else { return [] }
+        if let playlistID {
+            return [WriteOp(kind: .addToPlaylist, playlist: .id(playlistID), uri: track.uri)]
+        }
+        return [WriteOp(kind: .saveToLibrary, playlist: nil, uri: track.uri)]
     }
 }
 

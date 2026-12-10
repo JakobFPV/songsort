@@ -15,6 +15,25 @@ public actor InMemorySpotifyAPI: SpotifyAPI {
     public enum Operation: Hashable, Sendable {
         case currentUser, savedTracks, myPlaylists, playlistItems, createPlaylist
         case addToPlaylist, removeFromPlaylist, saveToLibrary, removeFromLibrary, libraryContains
+        case discover
+    }
+
+    /// What Discover can find.
+    public struct DiscoverCatalog: Sendable {
+        public var topArtists: [Artist]
+        /// By artist ID.
+        public var albums: [String: [Album]]
+        /// By album ID.
+        public var albumTracks: [String: [Track]]
+        /// Search results by genre.
+        public var genreTracks: [String: [Track]]
+
+        public init(topArtists: [Artist] = [], albums: [String: [Album]] = [:], albumTracks: [String: [Track]] = [:], genreTracks: [String: [Track]] = [:]) {
+            self.topArtists = topArtists
+            self.albums = albums
+            self.albumTracks = albumTracks
+            self.genreTracks = genreTracks
+        }
     }
 
     public enum Call: Equatable, Sendable {
@@ -28,6 +47,10 @@ public actor InMemorySpotifyAPI: SpotifyAPI {
         case saveToLibrary(uris: [String])
         case removeFromLibrary(uris: [String])
         case libraryContains(uris: [String])
+        case topArtists
+        case search(genre: String, offset: Int)
+        case albums(artistID: String)
+        case albumTracks(albumID: String)
 
         public var isWrite: Bool {
             switch self {
@@ -45,6 +68,7 @@ public actor InMemorySpotifyAPI: SpotifyAPI {
     public private(set) var calls: [Call] = []
 
     private var catalog: [String: Track] = [:]
+    private var discoverCatalog = DiscoverCatalog()
     private var failures: [Operation: [SpotifyError]] = [:]
     private var playlistCounter = 0
     private let latency: Duration?
@@ -88,6 +112,12 @@ public actor InMemorySpotifyAPI: SpotifyAPI {
     public func setLiked(_ tracks: [Track]) {
         liked = tracks
         for track in tracks { catalog[track.uri] = track }
+    }
+
+    public func setDiscoverCatalog(_ newValue: DiscoverCatalog) {
+        discoverCatalog = newValue
+        for track in newValue.albumTracks.values.joined() { catalog[track.uri] = track }
+        for track in newValue.genreTracks.values.joined() { catalog[track.uri] = track }
     }
 
     public func clearCalls() { calls = [] }
@@ -188,6 +218,26 @@ public actor InMemorySpotifyAPI: SpotifyAPI {
             }
             return isLiked(uri)
         }
+    }
+
+    public func topArtists() async throws -> [Artist] {
+        try await begin(.discover, .topArtists)
+        return discoverCatalog.topArtists
+    }
+
+    public func searchTracks(genre: String, offset: Int) async throws -> Page<Track> {
+        try await begin(.discover, .search(genre: genre, offset: offset))
+        return Self.page(of: discoverCatalog.genreTracks[genre] ?? [], offset: offset, limit: SpotifyLimits.searchPage)
+    }
+
+    public func albums(artistID: String) async throws -> [Album] {
+        try await begin(.discover, .albums(artistID: artistID))
+        return discoverCatalog.albums[artistID] ?? []
+    }
+
+    public func albumTracks(_ album: Album) async throws -> [Track] {
+        try await begin(.discover, .albumTracks(albumID: album.id))
+        return discoverCatalog.albumTracks[album.id] ?? []
     }
 
     // MARK: - Helpers

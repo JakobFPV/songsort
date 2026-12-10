@@ -137,7 +137,7 @@ public struct Outbox: Codable, Sendable, Equatable {
 
     /// URIs that a pending write is about to take out of the given source (the song is effectively gone).
     public func urisPendingRemoval(from source: SortSource) -> Set<String> {
-        let removal = source.removalOp(for: "")
+        guard let removal = source.removalOp(for: "") else { return [] }
         return Set(writes.lazy.filter { write in
             write.isUnsent && write.op.kind == removal.kind && write.op.playlist == removal.playlist
         }.map(\.op.uri))

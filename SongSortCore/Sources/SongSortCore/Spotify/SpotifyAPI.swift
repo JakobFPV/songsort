@@ -23,6 +23,14 @@ public protocol SpotifyAPI: Sendable {
     func removeFromLibrary(uris: [String]) async throws
     /// GET /me/library/contains (max 40)
     func libraryContains(uris: [String]) async throws -> [Bool]
+    /// GET /me/top/artists
+    func topArtists() async throws -> [Artist]
+    /// GET /search?type=track&q=genre:"…" (max 10 per page)
+    func searchTracks(genre: String, offset: Int) async throws -> Page<Track>
+    /// GET /artists/{id}/albums: albums and singles
+    func albums(artistID: String) async throws -> [Album]
+    /// GET /albums/{id}/tracks
+    func albumTracks(_ album: Album) async throws -> [Track]
 }
 
 /// One item of a playlist. `track` is nil for local files, episodes and removed songs.
@@ -65,4 +73,8 @@ public enum SpotifyLimits {
     public static let playlistWrite = 100
     public static let libraryWrite = 40
     public static let libraryContains = 40
+    public static let searchPage = 10
+    public static let artistAlbumsPage = 10
+    public static let albumTracksPage = 50
+    public static let topArtists = 50
 }

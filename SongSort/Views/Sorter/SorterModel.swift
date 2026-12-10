@@ -90,7 +90,8 @@ final class SorterModel {
         restoredTrackID = record.trackID
         undoCount += 1
         let name = record.track?.name ?? "the song"
-        showToast(record.decision == .reject ? "Undone: “\(name)” stays in \(session.source.displayName)" : "Undone: “\(name)”")
+        let staysPut = record.decision == .reject && session.source != .discover
+        showToast(staysPut ? "Undone: “\(name)” stays in \(session.source.displayName)" : "Undone: “\(name)”")
         playCurrent()
     }
 
@@ -179,7 +180,7 @@ final class SorterModel {
 
     // MARK: - Toast
 
-    private func showToast(_ text: String) {
+    func showToast(_ text: String) {
         toast = Toast(text: text)
         toastTask?.cancel()
         toastTask = Task {
