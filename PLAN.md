@@ -2,7 +2,7 @@
 
 A personal iPhone app for swiping through your Spotify library. It shows one song at a time, plays it from its best part in the Spotify app, and you swipe right to keep or left to reject.
 
-**Status:** all three phases are built (139 tests, Simulator walkthrough). Discover uses option C. The 📱 items still need a check on a real iPhone (README checklist).
+**Status:** all three phases are built (139 tests, Simulator walkthrough). Discover uses option C. Playing from the best part, playlist reject and undo, and Discover are confirmed on a real iPhone (11 Dec 2026). The remaining 📱 items are in the README checklist.
 
 ---
 
@@ -179,12 +179,12 @@ Legend: `[x]` = verified, `[ ]` = not yet. P1/P2/P3 = phase. "📱" = can only b
 
 ### Sort a playlist
 - [x] P2 The picker lists only playlists you can edit, without SongSort's Rejected playlists *(T + S)*
-- [x] P2 Reject moves the song to "Rejected – <playlist>"; undo puts it back at its old position *(T + S; 📱 checklist 12)*
+- [x] P2 Reject moves the song to "Rejected – <playlist>"; undo puts it back at its old position *(T + S + iPhone, checklist 12)*
 - [x] P2 Same resume, undo, start-over and counter behaviour as Liked Songs *(T + S)*
 
 ### Discover
 - [x] P3 Pick one or more genres *(S)*
-- [x] P3 Suggestions are songs not in Liked Songs that fit the genres and your taste *(T + S; 📱 checklist 13)*
+- [x] P3 Suggestions are songs not in Liked Songs that fit the genres and your taste *(T + S + iPhone, checklist 13)*
 - [x] P3 Keep adds to Liked Songs or to the playlist set in Discover settings. A rejected song never shows again *(T)*
 - [x] P3 A genre that runs out shows "No more good matches for <genre>" instead of weaker songs *(T + S)*
 
