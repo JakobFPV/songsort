@@ -158,6 +158,18 @@ struct TrackCardView: View {
                 HStack {
                     // Each stamp sits on the side that stays on screen while the card is dragged.
                     ZStack(alignment: .leading) {
+                        // Spotify's attribution: their full logo, unaltered, at least 70 pt wide.
+                        Image("SpotifyLogo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 78)
+                            .opacity(Double(1 - max(0, stamp)))
+                        StampLabel(text: "KEEP", color: .green)
+                            .opacity(Double(max(0, stamp)))
+                            .accessibilityHidden(true)
+                    }
+                    Spacer()
+                    ZStack(alignment: .trailing) {
                         Button {
                             if let url = SpotifyLinks.track(track) { openURL(url) }
                         } label: {
@@ -169,15 +181,11 @@ struct TrackCardView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .opacity(Double(1 - max(0, stamp)))
-                        StampLabel(text: "KEEP", color: .green)
-                            .opacity(Double(max(0, stamp)))
+                        .opacity(Double(1 - max(0, -stamp)))
+                        StampLabel(text: "REJECT", color: .red)
+                            .opacity(Double(max(0, -stamp)))
                             .accessibilityHidden(true)
                     }
-                    Spacer()
-                    StampLabel(text: "REJECT", color: .red)
-                        .opacity(Double(max(0, -stamp)))
-                        .accessibilityHidden(true)
                 }
                 .opacity(isFront ? 1 : 0)
             }

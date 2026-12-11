@@ -198,4 +198,4 @@ PRIVACY.md             Privacy policy and terms of use
 
 ## License
 
-[MIT](LICENSE) for this app's code. Spotify's iOS SDK is downloaded from Spotify when you build and stays under [Spotify's Developer Terms](https://developer.spotify.com/terms); music, cover art and the Spotify name belong to their owners. If you build your own copy you register your own Spotify app and accept those terms yourself.
+[MIT](LICENSE) for this app's code. The Spotify logo is Spotify's trademark, used for attribution under their design guidelines, and isn't covered by that license. Spotify's iOS SDK is downloaded from Spotify when you build and stays under [Spotify's Developer Terms](https://developer.spotify.com/terms); music, cover art and the Spotify name belong to their owners. If you build your own copy you register your own Spotify app and accept those terms yourself.
