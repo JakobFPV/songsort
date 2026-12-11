@@ -60,7 +60,8 @@ public final class DiscoverEngine {
     private var liveGenres: [String]
     private var offsets: [String: Int] = [:]
     private var misses: [String: Int] = [:]
-    /// Matches already found by a search but not shown yet.
+    /// Matches found but not handed out yet, so a failed request later in a round loses none.
+    private var familiar: [Suggestion] = []
     private var spare: [Suggestion] = []
 
     public init(api: SpotifyAPI, genres: [String], excluding trackIDs: Set<String>) {
@@ -70,16 +71,18 @@ public final class DiscoverEngine {
         self.excluded = trackIDs
     }
 
-    public var isExhausted: Bool { prepared && artists.isEmpty && liveGenres.isEmpty && spare.isEmpty }
+    public var isExhausted: Bool { prepared && artists.isEmpty && liveGenres.isEmpty && familiar.isEmpty && spare.isEmpty }
 
     /// The next few songs. Empty means there's nothing good left.
     public func next() async throws -> [Suggestion] {
         try await prepare()
-        // A round can come up empty (everything already saved) without being out of songs.
-        for _ in 0..<3 where !isExhausted {
-            let familiar = try await fromFamiliarArtists()
+        // A round can come up empty (everything already saved) without being out of songs,
+        // so try plenty of them. The limit protects Spotify's request quota.
+        for _ in 0..<10 where !isExhausted {
+            try await findFamiliar()
             let new = try await fromSearch()
             let mixed = Self.mix(familiar, new)
+            familiar = []
             if !mixed.isEmpty { return mixed }
         }
         return []
@@ -103,10 +106,9 @@ public final class DiscoverEngine {
         }
     }
 
-    private func fromFamiliarArtists() async throws -> [Suggestion] {
-        var found: [Suggestion] = []
+    private func findFamiliar() async throws {
         var requests = 0
-        while found.count < Self.familiarPerRound, requests < 12, let artist = artists.first {
+        while familiar.count < Self.familiarPerRound, requests < 12, let artist = artists.first {
             if albums[artist.id] == nil {
                 requests += 1
                 let page = try await api.albums(artistID: artist.id)
@@ -120,14 +122,13 @@ public final class DiscoverEngine {
             let tracks = try await api.albumTracks(album)
             if let pick = try await unheard(tracks).first {
                 excluded.insert(pick.id)
-                found.append(Suggestion(track: pick, reason: "From an artist you like"))
+                familiar.append(Suggestion(track: pick, reason: "From an artist you like"))
             }
             albums[artist.id]?.removeFirst()
             // Next artist's turn.
             artists.removeFirst()
             artists.append(artist)
         }
-        return found
     }
 
     private func fromSearch() async throws -> [Suggestion] {

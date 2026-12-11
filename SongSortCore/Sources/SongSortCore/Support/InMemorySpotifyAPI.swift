@@ -15,7 +15,7 @@ public actor InMemorySpotifyAPI: SpotifyAPI {
     public enum Operation: Hashable, Sendable {
         case currentUser, savedTracks, myPlaylists, playlistItems, createPlaylist
         case addToPlaylist, removeFromPlaylist, saveToLibrary, removeFromLibrary, libraryContains
-        case discover
+        case discover, search
     }
 
     /// What Discover can find.
@@ -226,7 +226,7 @@ public actor InMemorySpotifyAPI: SpotifyAPI {
     }
 
     public func searchTracks(genre: String, offset: Int) async throws -> Page<Track> {
-        try await begin(.discover, .search(genre: genre, offset: offset))
+        try await begin(.search, .search(genre: genre, offset: offset))
         return Self.page(of: discoverCatalog.genreTracks[genre] ?? [], offset: offset, limit: SpotifyLimits.searchPage)
     }
 

@@ -341,7 +341,7 @@ final class SpotifyRemotePlayer: MusicPlayer {
         } else if !snapshot.isPaused, startTarget == nil, now.timeIntervalSince(lastPlayRequest) > 3 {
             // The song ended and Spotify moved on to something else: stop instead of playing a stranger.
             appRemote.playerAPI?.pause(nil)
-            problem = "The song ended. Tap ↺ to hear it again."
+            problem = "The song ended. Tap ▶ to hear it again."
         }
     }
 
