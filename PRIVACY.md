@@ -28,4 +28,4 @@ By using SongSort you agree that:
 3. You won't modify, reverse engineer, decompile or make derivative works of the Spotify platform, software or content.
 4. Spotify is a third-party beneficiary of these terms and may enforce them.
 
-The source code is under the [MIT License](LICENSE). That covers this app's code only, not Spotify's SDK, content or trademarks.
+The source code is under the [MIT License](LICENSE). That covers this app's code only, not Spotify's SDK, content, logo or other trademarks.
