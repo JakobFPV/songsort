@@ -127,6 +127,26 @@ struct DiscoverTests {
         #expect(again.queue.allSatisfy { !seen.contains($0.id) })
     }
 
+    @Test func keepsLookingPastManyAlbumsYouAlreadyHave() async throws {
+        let albums = (0..<60).map { Album(id: "a\($0)", name: "A", releaseYear: 2060 - $0) }
+        let saved = (0..<59).map { song("have\($0)", artist: "Known") }
+        let api = InMemorySpotifyAPI(liked: saved)
+        var tracks = Dictionary(uniqueKeysWithValues: (0..<59).map { ("a\($0)", [saved[$0]]) })
+        tracks["a59"] = [song("unheard", artist: "Known")]
+        await api.setDiscoverCatalog(.init(topArtists: [Artist(id: "k", name: "Known", genres: ["indie"])], albums: ["k": albums], albumTracks: tracks))
+        let engine = DiscoverEngine(api: api, genres: ["indie"], excluding: [])
+        #expect(try await engine.next().map(\.track.id) == ["unheard"])
+    }
+
+    @Test func aFailedSearchLosesNothingAlreadyFound() async throws {
+        let api = await api(catalog())
+        await api.failNext(.search, with: .offline)
+        let engine = DiscoverEngine(api: api, genres: ["indie"], excluding: [])
+        await #expect(throws: SpotifyError.offline) { try await engine.next() }
+        let ids = try await engine.next().map(\.track.id)
+        #expect(["n1", "m1", "o1"].allSatisfy(ids.contains))
+    }
+
     @Test func offersYourGenresFirst() {
         let options = GenreList.options(from: [
             Artist(id: "1", name: "A", genres: ["shoegaze", "dream pop"]),

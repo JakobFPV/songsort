@@ -236,11 +236,16 @@ public final class SyncEngine {
                 throw SpotifyError.badRequest("No playlist to add to.")
             }
             if let position = batch.position {
-                // Putting a rejected song back where it was. If the playlist got shorter meanwhile, append.
-                do {
-                    try await api.addToPlaylist(playlistID: playlistID, uris: batch.uris, position: position)
-                } catch SpotifyError.badRequest {
-                    try await api.addToPlaylist(playlistID: playlistID, uris: batch.uris)
+                // Putting a rejected song back where it was. It may be there already: an earlier
+                // attempt can go through without the answer reaching us.
+                let there = try await api.playlistItems(playlistID: playlistID, offset: position, limit: 1)
+                if there.items.first?.uri != batch.uris.first {
+                    // If the playlist got shorter meanwhile, append.
+                    do {
+                        try await api.addToPlaylist(playlistID: playlistID, uris: batch.uris, position: position)
+                    } catch SpotifyError.badRequest {
+                        try await api.addToPlaylist(playlistID: playlistID, uris: batch.uris)
+                    }
                 }
                 playlistContents[playlistID] = nil
                 for id in batch.writeIDs { effects[id] = true }

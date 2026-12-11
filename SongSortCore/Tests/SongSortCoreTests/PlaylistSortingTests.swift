@@ -96,6 +96,18 @@ struct PlaylistSortingTests {
         #expect(sync.failedWrites.isEmpty)
     }
 
+    @Test func aRestoreThatAlreadyWentThroughIsNotRepeated() async throws {
+        let (id, session, sync) = await start(uris(1, 2, 3))
+        session.keep()
+        session.reject()
+        await sync.runOnce()
+        session.undo()
+        // The insert reached Spotify, but the answer never reached us.
+        try await api.addToPlaylist(playlistID: id, uris: uris(2), position: 1)
+        await sync.runOnce()
+        #expect(await contents(id) == uris(1, 2, 3))
+    }
+
     @Test func sortedSongsStayGoneAfterReloading() async {
         let (id, session, sync) = await start(uris(1, 2, 3))
         session.keep()
