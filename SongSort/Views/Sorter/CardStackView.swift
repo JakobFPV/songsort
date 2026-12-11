@@ -133,7 +133,7 @@ struct TrackCardView: View {
         VStack(alignment: .leading, spacing: 0) {
             ArtworkView(track: track)
                 .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .padding([.horizontal, .top], inset)
             VStack(alignment: .leading, spacing: 3) {
                 if let reason {
